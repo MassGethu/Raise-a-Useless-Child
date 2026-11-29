@@ -96,7 +96,28 @@ local function placeCharacter(session, character)
 	if not isCurrent(recordsById[session.id]) or session.ready ~= true then
 		return
 	end
-	callService(deps.world, "placePlayer", session, character)
+	if type(character) ~= "userdata" or character.Parent ~= nil then
+		callService(deps.world, "placePlayer", session, character)
+		return
+	end
+	-- CharacterAdded fires before the engine parents the character and applies
+	-- its default spawn position. Place the character after that, then
+	-- recheck the session and the current character after the yields.
+	spawnTask(function()
+		local waited = 0
+		while character.Parent == nil and waited < 5 do
+			waited += waitTick(0.05) or 0.05
+		end
+		waitTick()
+		local player = session.player
+		if character.Parent == nil or player == nil or player.Character ~= character then
+			return
+		end
+		if not isCurrent(recordsById[session.id]) or session.ready ~= true then
+			return
+		end
+		callService(deps.world, "placePlayer", session, character)
+	end)
 end
 
 local function placeCurrentCharacter(record)
