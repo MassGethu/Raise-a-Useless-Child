@@ -616,15 +616,18 @@ function Runtime:_announceNextCompetition(now)
 	self._competitionSequence += 1
 	local eventId = string.format("%s:competition:%d", self._serverId, self._competitionSequence)
 	local endsAt = self._serverTime() + self._tuning.competitionAnnouncementSeconds
-	local event = {
-		eventId = eventId,
-		typeId = typeId,
-		statKey = definition.statKey,
-		resolveAt = now + self._tuning.competitionAnnouncementSeconds,
-		endsAt = endsAt,
-		phase = "announced",
-		grantAttempted = false,
-	}
+		local event = {
+			eventId = eventId,
+			typeId = typeId,
+			statKey = definition.statKey,
+			resolveAt = now + self._tuning.competitionAnnouncementSeconds,
+			endsAt = endsAt,
+			phase = "announced",
+			grantAttempted = false,
+			winnerCaptured = false,
+			winner = nil,
+			winnerName = nil,
+		}
 	self._currentEvent = event
 	self._competitionState = {
 		eventId = eventId,
@@ -643,35 +646,39 @@ function Runtime:_announceNextCompetition(now)
 end
 
 function Runtime:_resolveCompetition(event)
-	if event == nil or event ~= self._currentEvent or event.phase ~= "announced" or event.grantAttempted then
+	if event == nil or event ~= self._currentEvent or event.phase ~= "announced" then
 		return false
 	end
 
-	-- Mark resolved before invoking Economy or callbacks so repeated resolution
-	-- cannot issue another grant for the same event.
-	event.phase = "resolved"
-	event.grantAttempted = true
-	local winner = nil
-	local winningScore = -math.huge
-	for _, session in ipairs(self:_readySessions()) do
-		if session.active == true and session.ready == true and self:_isActiveReadySession(session) then
-			local state = self._deps.npc.getState(session)
-			local stats = state and state.stats
-			local score = type(stats) == "table" and stats[event.statKey] or nil
-			if isFiniteNumber(score) and score >= 0 then
-				if winner == nil
-					or score > winningScore
-					or (score == winningScore and session.userId < winner.userId) then
-					winner = session
-					winningScore = score
+	-- Capture the entrant once, then keep retrying only the pending grant. This
+	-- prevents a disconnect or stat mutation during a transient Economy failure
+	-- from changing the deterministic winner or grant ID.
+	if not event.winnerCaptured then
+		local winner = nil
+		local winningScore = -math.huge
+		for _, session in ipairs(self:_readySessions()) do
+			if session.active == true and session.ready == true and self:_isActiveReadySession(session) then
+				local state = self._deps.npc.getState(session)
+				local stats = state and state.stats
+				local score = type(stats) == "table" and stats[event.statKey] or nil
+				if isFiniteNumber(score) and score >= 0 then
+					if winner == nil
+						or score > winningScore
+						or (score == winningScore and session.userId < winner.userId) then
+						winner = session
+						winningScore = score
+					end
 				end
 			end
 		end
+		event.winner = winner
+		event.winnerName = winner and getDisplayName(winner) or nil
+		event.winnerCaptured = true
 	end
 
-	local winnerName = nil
+	local winner = event.winner
+	local winnerName = event.winnerName
 	if winner ~= nil then
-		winnerName = getDisplayName(winner)
 		local definition = self._tuning.competitions[event.typeId]
 		local grantId = string.format("competition:%s:%d", event.eventId, winner.userId)
 		local granted, grantCode = self._deps.economy.grant(
@@ -682,9 +689,14 @@ function Runtime:_resolveCompetition(event)
 		)
 		if not granted and grantCode ~= "DUPLICATE" then
 			warnMessage("Competition reward failed for " .. event.eventId .. ": " .. tostring(grantCode))
+			-- Keep the event announced and retry on the next scan. No resolved
+			-- notice or state is published until the reward is committed.
+			return false
 		end
+		event.grantAttempted = true
 	end
 
+	event.phase = "resolved"
 	self._competitionState = {
 		eventId = event.eventId,
 		typeId = event.typeId,
