@@ -367,21 +367,28 @@ function Suite.run()
 		now += 121
 	end
 	roll = 0.1
-	ok = runtime:attempt(A, B, chargeId, req())
+	-- Ten charges are spent by this point; refill so the disruption lands.
+	wallet(A).charges[chargeId] = 10
+	local disruptCode
+	ok, disruptCode = runtime:attempt(A, B, chargeId, req())
 	local clearCount = 0
 	for _, call in npc.calls do
 		if call[1] == "clear" and call[2] == B then
 			clearCount += 1
 		end
 	end
-	runtime:activateDefence(B, "shield")
+	local shieldOk, shieldCode = runtime:activateDefence(B, "shield")
 	local clearCountAfter = 0
 	for _, call in npc.calls do
 		if call[1] == "clear" and call[2] == B then
 			clearCountAfter += 1
 		end
 	end
-	check("shield clears active disruption", ok and clearCountAfter == clearCount + 1)
+	check(
+		"shield clears active disruption",
+		ok and shieldOk and clearCountAfter == clearCount + 1 and npc.getState(B).disruptionId == nil,
+		tostring(disruptCode) .. "/" .. tostring(shieldCode)
+	)
 	now += 121
 
 	-- Competitions ----------------------------------------------------------------
