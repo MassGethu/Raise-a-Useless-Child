@@ -7,25 +7,25 @@ local Format = {}
 local CODE_MESSAGES: { [string]: string } = {
 	INVALID_REQUEST = "That request was not understood.",
 	NOT_READY = "Still setting up your house. One moment.",
-	RATE_LIMITED = "Slow down a little.",
-	DUPLICATE = "That action is already in progress.",
+	RATE_LIMITED = "Too many requests. Pause for a moment, then try again.",
+	DUPLICATE = "That action is already processing. No extra reward was given.",
 	UNKNOWN_ITEM = "That item is not available.",
 	ALREADY_OWNED = "You already own that.",
-	INSUFFICIENT_FUNDS = "Not enough Cash or Menace.",
-	NO_CHARGE = "No charges left. Buy one in the shop.",
-	INVALID_TARGET = "That child cannot be targeted.",
-	OUT_OF_RANGE = "Get closer to the child.",
-	PROTECTED = "That child is protected right now.",
-	COOLDOWN = "That child was hit recently. Try again soon.",
-	TARGET_LIMIT = "You have hit this child too often. Try again later.",
-	UNAVAILABLE = "That is not available right now.",
+	INSUFFICIENT_FUNDS = "Not enough Cash or Menace for that.",
+	NO_CHARGE = "No charges left. Buy one in the shop first.",
+	INVALID_TARGET = "Choose an active neighbour's child, not your own.",
+	OUT_OF_RANGE = "Get closer to that child before trying again.",
+	PROTECTED = "That child is protected. Find another opening.",
+	COOLDOWN = "That child is still recovering. Try again after the cooldown.",
+	TARGET_LIMIT = "That child has had enough trouble for now. Try again later.",
+	UNAVAILABLE = "That action is unavailable right now.",
 }
 
 local SUCCESS_MESSAGES: { [string]: string } = {
 	BuyItem = "Purchased. Your child is trying it now.",
 	BuyCharge = "Charge added to your bag.",
-	BuyDefence = "Defence is active.",
-	Sabotage = "Sabotage sent.",
+	BuyDefence = "Defence is active. Your child can recover safely.",
+	Sabotage = "Attempt sent. Watch for the result.",
 }
 
 function Format.number(value: number?): string
@@ -51,6 +51,13 @@ end
 function Format.time(seconds: number?): string
 	local total = math.max(0, math.ceil(tonumber(seconds) or 0))
 	return string.format("%d:%02d", math.floor(total / 60), total % 60)
+end
+
+function Format.countdown(endsAt: number?, now: number?): string
+	if type(endsAt) ~= "number" then
+		return "soon"
+	end
+	return Format.time(math.max(0, endsAt - (tonumber(now) or 0)))
 end
 
 function Format.title(id: string?): string
@@ -122,39 +129,52 @@ function Format.noticeText(
 ): (string, string)
 	local kind = notice.kind
 	if kind == "Sabotage" then
-		local attacker = resolveName(notice.attackerUserId)
+		local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
 		local victim = resolveName(notice.targetUserId)
-		local item = labelFor(notice.itemId)
-		local iAmAttacker = notice.attackerUserId == myUserId
-		local outcome = notice.outcome
-		if outcome == "disruption" then
-			if iAmAttacker then
-				return "You hit " .. victim .. "'s child with the " .. item .. ". Disruption!", "good"
+			local item = labelFor(notice.itemId)
+			local iAmAttacker = notice.attackerUserId == myUserId
+			local iAmVictim = notice.targetUserId == myUserId
+			local outcome = notice.outcome
+			if outcome == "disruption" then
+				if iAmAttacker then
+					return "You disrupted " .. victim .. "'s child with the " .. item .. ". +5 Menace; the effect will wear off.", "good"
+				end
+				if iAmVictim then
+					return attacker .. " disrupted your child with the " .. item .. ". Recovery is temporary—keep playing.", "bad"
+				end
+				return attacker .. " disrupted " .. victim .. "'s child with the " .. item .. ".", "info"
+			elseif outcome == "minor_benefit" then
+				if iAmAttacker then
+					return "Backfire! Your " .. item .. " gave " .. victim .. "'s child a small bonus. No Menace awarded.", "warn"
+				end
+				if iAmVictim then
+					return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
+				end
+				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Small bonus awarded.", "info"
+			elseif outcome == "major_benefit" then
+				if iAmAttacker then
+					return "Major backfire! Your " .. item .. " gave " .. victim .. "'s child a big bonus. No Menace awarded.", "warn"
+				end
+				if iAmVictim then
+					return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
+				end
+				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Major bonus awarded.", "info"
+			elseif outcome == "blocked" then
+				if iAmAttacker then
+					return victim .. "'s defence blocked the " .. item .. ". No effect, no reward, no charge used.", "bad"
+				end
+				if iAmVictim then
+					return attacker .. " tried the " .. item .. ". Your defence blocked it—your child is safe.", "good"
+				end
+				return attacker .. "'s " .. item .. " was blocked by " .. victim .. "'s defence.", "info"
 			end
-			return attacker .. " hit your child with the " .. item .. ". Your child is recovering.", "bad"
-		elseif outcome == "minor_benefit" then
-			if iAmAttacker then
-				return "The " .. item .. " backfired. " .. victim .. "'s child gained a small bonus.", "warn"
-			end
-			return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
-		elseif outcome == "major_benefit" then
-			if iAmAttacker then
-				return "The " .. item .. " backfired badly. " .. victim .. "'s child gained a big bonus.", "warn"
-			end
-			return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
-		elseif outcome == "blocked" then
-			if iAmAttacker then
-				return victim .. "'s child was defended. The " .. item .. " did nothing.", "bad"
-			end
-			return attacker .. " tried the " .. item .. " on your child. Your defence blocked it.", "good"
-		end
-		return attacker .. " and " .. victim .. " had a sabotage moment.", "info"
-	elseif kind == "Defence" then
-		local item = labelFor(notice.itemId)
-		local attacker = resolveName(notice.attackerUserId)
+			return "Sabotage between " .. attacker .. " and " .. victim .. " had no recorded result.", "info"
+		elseif kind == "Defence" then
+			local item = labelFor(notice.itemId)
+			local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
 		if notice.outcome == "blocked" then
 			if notice.targetUserId == myUserId then
-				return "Your " .. item .. " blocked " .. attacker .. ".", "good"
+					return "Your " .. item .. " blocked " .. attacker .. "'s attack. Your child is safe.", "good"
 			end
 			return attacker .. "'s " .. item .. " blocked an attack.", "info"
 		end
@@ -162,15 +182,22 @@ function Format.noticeText(
 	elseif kind == "Competition" then
 		local event = labelFor(notice.eventId)
 		if notice.outcome == "announced" then
-			return event .. " is starting soon. Get your child ready!", "info"
-		elseif notice.outcome == "resolved" then
-			local winner = notice.winnerName
-			if not winner or winner == "" then
-				winner = resolveName(notice.winnerUserId)
+				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
+			elseif notice.outcome == "resolved" then
+				local winner = notice.winnerName
+				if not winner or winner == "" then
+					if notice.winnerUserId then
+						winner = resolveName(notice.winnerUserId)
+					else
+						return event .. " ended without a recorded winner. No reward was issued.", "warn"
+					end
+				end
+				if notice.winnerUserId == myUserId then
+					return "You won the " .. event .. "! Your event reward was delivered once.", "good"
+				end
+				return winner .. " won the " .. event .. ". Their event reward was delivered once.", "info"
 			end
-			return winner .. " won the " .. event .. "!", "good"
-		end
-		return event .. " update.", "info"
+			return event .. " is idle. The next competition will be announced soon.", "info"
 	end
 	return "Something happened in the neighbourhood.", "info"
 end
