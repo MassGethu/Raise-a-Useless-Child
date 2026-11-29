@@ -27,7 +27,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	self.cards = {}
 	self.recentNoticeKeys = {}
 
-	self.feed = Util.create("Frame", {
+	self.feedFrame = Util.create("Frame", {
 		Name = "NoticeFeed",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
@@ -40,7 +40,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	Util.create("UIListLayout", {
 		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 
 	self.alertFrame = Util.panel({
@@ -99,15 +99,15 @@ end
 
 function Notices:setPortrait(portrait: boolean)
 	if portrait then
-		self.feed.Position = UDim2.new(1, -14, 0, 112)
-		self.feed.Size = UDim2.fromOffset(420, 0)
+		self.feedFrame.Position = UDim2.new(1, -14, 0, 112)
+		self.feedFrame.Size = UDim2.fromOffset(420, 0)
 		self.alertFrame.Size = UDim2.fromOffset(980, 116)
 		self.alertText.Size = UDim2.fromOffset(932, 116)
 		self.toastFrame.Size = UDim2.fromOffset(980, 72)
 		self.toastText.Size = UDim2.fromOffset(948, 72)
 	else
-		self.feed.Position = UDim2.new(1, -24, 0, 96)
-		self.feed.Size = UDim2.fromOffset(360, 0)
+		self.feedFrame.Position = UDim2.new(1, -24, 0, 96)
+		self.feedFrame.Size = UDim2.fromOffset(360, 0)
 		self.alertFrame.Size = UDim2.fromOffset(640, 96)
 		self.alertText.Size = UDim2.fromOffset(592, 96)
 		self.toastFrame.Size = UDim2.fromOffset(620, 58)
@@ -117,7 +117,7 @@ end
 
 -- Hides the feed and toast while a full panel is open.
 function Notices:setAmbient(visible: boolean)
-	self.feed.Visible = visible
+	self.feedFrame.Visible = visible
 	self.toastFrame.Visible = visible and self.toastFrame.Visible
 end
 
@@ -191,7 +191,7 @@ function Notices:feed(message: string, tone: string?)
 		Size = UDim2.fromOffset(360, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Theme.Colors.panel,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 	local bar = Util.create("Frame", {
 		Size = UDim2.new(0, 6, 1, -16),
