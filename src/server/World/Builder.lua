@@ -25,6 +25,15 @@ local HOUSE_COLOURS: { Color3 } = {
 	Color3.fromRGB(255, 137, 190),
 }
 
+local PATH_COLOURS: { Color3 } = {
+	Color3.fromRGB(255, 178, 145),
+	Color3.fromRGB(255, 218, 132),
+	Color3.fromRGB(145, 211, 255),
+	Color3.fromRGB(198, 169, 255),
+	Color3.fromRGB(143, 226, 184),
+	Color3.fromRGB(255, 174, 216),
+}
+
 local function makePart(
 	parent: Instance,
 	name: string,
@@ -58,7 +67,7 @@ local function addBillboard(adornee: BasePart, text: string, colour: Color3)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "WorldLabel"
 	gui.Adornee = adornee
-	gui.Size = UDim2.fromOffset(180, 44)
+	gui.Size = UDim2.fromOffset(220, 58)
 	gui.StudsOffset = Vector3.new(0, 2.4, 0)
 	gui.MaxDistance = 120
 	gui.AlwaysOnTop = true
@@ -174,12 +183,20 @@ local function makePlot(plotsFolder: Folder, id: number, centre: Vector3)
 	local sign = makePart(
 		plot,
 		"PlotSign",
-		Vector3.new(8, 2, 0.6),
+		Vector3.new(10, 3, 0.6),
 		frame * CFrame.new(0, 14, 8),
-		Color3.fromRGB(255, 239, 187),
+		houseColour,
 		Enum.Material.SmoothPlastic
 	)
-	addBillboard(sign, string.format("HOME %02d", id), Color3.fromRGB(255, 255, 255))
+	addBillboard(sign, string.format("HOME %02d\nAVAILABLE", id), Color3.fromRGB(255, 255, 255))
+	makePart(
+		plot,
+		"PlotAccent",
+		Vector3.new(12, 0.35, 0.7),
+		frame * CFrame.new(0, 1.25, -17.3),
+		houseColour,
+		Enum.Material.Neon
+	)
 
 		makeMarker(plot, "PlayerSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(-4, 3, -8))
 		makeMarker(plot, "ChildSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(4, 3, -8))
@@ -369,14 +386,14 @@ function Builder.build(): Instance
 
 	for id, centre in PLOT_CENTRES do
 		local radial = centre.Unit
-		local pathCentre = Vector3.new(radial.X * 39, 0.55, radial.Z * 39)
+			local pathCentre = Vector3.new(radial.X * 40, 0.55, radial.Z * 40)
 		local pathFrame = CFrame.lookAt(pathCentre, Vector3.new(0, pathCentre.Y, 0))
 		makePart(
 			neighbourhood,
 			string.format("Path%02d", id),
-			Vector3.new(7, 0.15, 28),
-			pathFrame,
-			Color3.fromRGB(211, 216, 217),
+				Vector3.new(9, 0.15, 34),
+				pathFrame,
+				PATH_COLOURS[id],
 			Enum.Material.Concrete
 		)
 	end

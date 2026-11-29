@@ -27,6 +27,15 @@ local plotsById: { [number]: Plot } = {}
 local ownersByPlotId: { [number]: Session } = {}
 local initialized = false
 
+local function setPlotSign(plot: Plot, status: string)
+	local sign = plot.model:FindFirstChild("PlotSign")
+	local labelGui = sign and sign:FindFirstChild("WorldLabel")
+	local label = labelGui and labelGui:FindFirstChild("Label")
+	if label and label:IsA("TextLabel") then
+		label.Text = string.format("HOME %02d\n%s", plot.id, status)
+	end
+end
+
 local function isActivePlayerSession(session: Session): boolean
 	return session ~= nil
 		and session.active == true
@@ -80,6 +89,7 @@ function WorldService.init(_deps: any)
 	ownersByPlotId = {}
 	for id = 1, PLOT_COUNT do
 		plotsById[id].model:SetAttribute("OwnerUserId", nil)
+		setPlotSign(plotsById[id], "AVAILABLE")
 	end
 	initialized = true
 end
@@ -100,6 +110,7 @@ function WorldService.claim(session: Session): Plot?
 			local plot = plotsById[id]
 			ownersByPlotId[id] = session
 			plot.model:SetAttribute("OwnerUserId", session.userId)
+			setPlotSign(plot, session.player.DisplayName)
 			return plot
 		end
 	end
@@ -115,10 +126,11 @@ function WorldService.release(session: Session)
 	-- Compare the session table itself, not just UserId: a stale leave callback
 	-- must not release a plot already reclaimed by a newer join session.
 	for id = 1, PLOT_COUNT do
-		if ownersByPlotId[id] == session then
-			ownersByPlotId[id] = nil
-			plotsById[id].model:SetAttribute("OwnerUserId", nil)
-		end
+			if ownersByPlotId[id] == session then
+				ownersByPlotId[id] = nil
+				plotsById[id].model:SetAttribute("OwnerUserId", nil)
+				setPlotSign(plotsById[id], "AVAILABLE")
+			end
 	end
 end
 
