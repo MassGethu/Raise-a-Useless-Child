@@ -138,6 +138,13 @@ local function isPositiveInteger(value: any): boolean
 	return isFiniteNumber(value) and value > 0 and value < 2 ^ 53 and math.floor(value) == value
 end
 
+-- Studio's local multi-client test players have negative UserIds (-1, -2, ...).
+-- Published players always have positive UserIds, so any non-zero integer is a
+-- valid session identity; the session lookup still decides who may act.
+local function isUserId(value: any): boolean
+	return isFiniteNumber(value) and value ~= 0 and math.abs(value) < 2 ^ 53 and math.floor(value) == value
+end
+
 local function isBoundedString(value: any, maxLength: number): boolean
 	return type(value) == "string" and #value >= 1 and #value <= maxLength
 end
@@ -229,7 +236,7 @@ local function validateRequest(payload: any, requestIdMaxLength: number): any
 
 	if action == ACTION_SABOTAGE then
 		local targetUserId = payload.targetUserId
-		if not isPositiveInteger(targetUserId) then
+		if not isUserId(targetUserId) then
 			return nil
 		end
 		return {
@@ -313,7 +320,7 @@ local function sanitizeCompetition(source: any): any
 	if isFiniteNumber(source.endsAt) then
 		result.endsAt = source.endsAt
 	end
-	if isPositiveInteger(source.winnerUserId) then
+	if isUserId(source.winnerUserId) then
 		result.winnerUserId = source.winnerUserId
 	end
 	return result
@@ -346,10 +353,10 @@ local function sanitizeNotice(notice: any): any
 		kind = kind,
 	}
 
-	if isPositiveInteger(notice.attackerUserId) then
+	if isUserId(notice.attackerUserId) then
 		result.attackerUserId = notice.attackerUserId
 	end
-	if isPositiveInteger(notice.targetUserId) then
+	if isUserId(notice.targetUserId) then
 		result.targetUserId = notice.targetUserId
 	end
 	if isBoundedString(notice.actorName, MAX_NAME_LENGTH) then
@@ -364,7 +371,7 @@ local function sanitizeNotice(notice: any): any
 	if isBoundedString(notice.eventId, MAX_NAME_LENGTH) then
 		result.eventId = notice.eventId
 	end
-	if isPositiveInteger(notice.winnerUserId) then
+	if isUserId(notice.winnerUserId) then
 		result.winnerUserId = notice.winnerUserId
 	end
 	if isBoundedString(notice.winnerName, MAX_NAME_LENGTH) then
@@ -501,7 +508,7 @@ function Transport:_lookupSession(player: any): any
 	if session.player ~= player then
 		return nil
 	end
-	if type(session.userId) ~= "number" or not isPositiveInteger(session.userId) then
+	if type(session.userId) ~= "number" or not isUserId(session.userId) then
 		return nil
 	end
 	if not isBoundedString(session.id, MAX_SESSION_ID_LENGTH) then
@@ -639,7 +646,7 @@ function Transport:_resolveTarget(userId: number): any
 			and target.ready == true
 			and target.player ~= nil
 			and type(target.userId) == "number"
-			and isPositiveInteger(target.userId)
+			and isUserId(target.userId)
 			and isBoundedString(target.id, MAX_SESSION_ID_LENGTH)
 	end
 
