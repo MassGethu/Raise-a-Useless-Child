@@ -281,55 +281,43 @@ Config.multiplayer = {
 -- ---------------------------------------------------------------------------
 
 Config.persistence = {
-	-- Studio defaults to volatile. A published test place must set
-	-- mode = "durable" and durable = true to exercise DataStore writes.
-	mode = "volatile",
-	durable = false,
+	-- "auto": Studio is volatile and live servers save durably.
+	-- Durable Studio tests need all three: mode = "durable", testPlaceId set
+	-- to the owner's designated test place, and test.allowDurableSaves = true.
+	mode = "auto",
+	testPlaceId = 0, -- owner fills in the designated test place ID
 }
-
 Config.persistenceMode = Config.persistence.mode
 
 -- ---------------------------------------------------------------------------
--- Test switches (server-only; never enable forced outcomes in production)
+-- Lifecycle
 -- ---------------------------------------------------------------------------
+Config.lifecycle = {
+	-- BindToClose allows 30 seconds; leave headroom for the save retries.
+	shutdownTimeoutSeconds = 20,
+}
 
+-- ---------------------------------------------------------------------------
+-- Test switches (server-only). Forced outcomes and fake rewards live in the
+-- scratch harness, never in production source.
+-- ---------------------------------------------------------------------------
 Config.test = {
-	-- Force every eligible attempt into one outcome:
-	-- "disruption" | "minor_benefit" | "major_benefit" | nil for weighted rolls.
-	forceOutcome = nil,
-	-- Convenience alias used by sabotage tests: "minor" | "major" | nil.
-	-- When set it overrides forceOutcome.
-	forceBackfire = nil,
-	-- Disable starter protection so a fresh test client can be attacked at once.
-	disableStarterProtection = false,
-	-- Short competitions: 60-second interval with a 10-second announcement.
+	-- Short competitions in Studio only: 60-second interval, 10-second notice.
 	shortCompetitions = true,
 	competitionIntervalSeconds = 60,
 	announcementSeconds = 10,
-	-- Volatile saves: no DataStore reads or writes; profiles reset each session.
-	volatileSaves = true,
-	-- Set only in the owner's authorized durable test place.
+	-- Set only in the owner's designated durable test place.
 	allowDurableSaves = false,
-	-- Seconds of disruption used when forceOutcome = "disruption".
-	forcedDisruptionSeconds = 8,
 }
 
--- One source per timing: short Studio competitions use Config.test values,
--- otherwise the production cadence from Config.competition applies.
+-- One source per timing: Studio uses the short Config.test values, and live
+-- servers always use the production cadence from Config.competition.
 local multiplayerTuning = Config.multiplayer :: any
-if (Config.test :: any).shortCompetitions then
+if (Config.test :: any).shortCompetitions and game:GetService("RunService"):IsStudio() then
 	multiplayerTuning.competitionIntervalSeconds =
 		(Config.test :: any).competitionIntervalSeconds
 	multiplayerTuning.competitionAnnouncementSeconds =
 		(Config.test :: any).announcementSeconds
-end
-
--- Multiplayer accepts testOverrides.forceOutcome only in Studio. Wire it after
--- Config.test exists so the default stays nil in production.
-if (Config.test :: any).forceOutcome ~= nil then
-	(Config.multiplayer :: any).testOverrides = {
-		forceOutcome = (Config.test :: any).forceOutcome,
-	}
 end
 
 -- ---------------------------------------------------------------------------
