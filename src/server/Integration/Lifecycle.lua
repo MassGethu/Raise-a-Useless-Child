@@ -160,6 +160,7 @@ local function cleanup(record, reason)
 		if record.plotClaimed then
 			record.plotClaimed = false
 			record.plot = nil
+			session.plot = nil
 			callService(deps.world, "release", session)
 		end
 
@@ -244,6 +245,8 @@ local function runJoin(record)
 	end
 	record.plot = plot
 	record.plotClaimed = true
+	-- Transport reads session.plot for the StateUpdate plotId.
+	session.plot = plot
 
 	if not isCurrent(record) then
 		cleanup(record, "aborted")

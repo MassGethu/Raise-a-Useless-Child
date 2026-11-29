@@ -216,6 +216,68 @@ Config.competition = {
 }
 
 -- ---------------------------------------------------------------------------
+-- Multiplayer section (consumed by Multiplayer/Config.validate)
+-- ---------------------------------------------------------------------------
+-- Multiplayer reads its own camelCase shape: config.multiplayer. Every value
+-- is derived from the frozen constants and the grouped tables above so the
+-- two views cannot drift. Integration owns this mapping.
+
+local multiplayerSabotage = {}
+for sabotageId, seconds in (Config.sabotage.durations :: { [string]: number }) do
+	multiplayerSabotage[sabotageId] = {
+		effectId = sabotageId,
+		disruptionSeconds = seconds,
+		benefits = {
+			minor = {
+				benefitId = sabotageId,
+				statKey = Config.sabotage.benefits.minor.statKey,
+				delta = Config.sabotage.benefits.minor.delta,
+			},
+			major = {
+				benefitId = sabotageId,
+				statKey = Config.sabotage.benefits.major.statKey,
+				delta = Config.sabotage.benefits.major.delta,
+			},
+		},
+	}
+end
+
+local multiplayerDefences = {}
+for defenceId, seconds in (Config.defence.durations :: { [string]: number }) do
+	multiplayerDefences[defenceId] = { durationSeconds = seconds }
+end
+
+local multiplayerCompetitions = {}
+for competitionId, definition in (Config.competition.types :: { [string]: any }) do
+	multiplayerCompetitions[competitionId] = {
+		statKey = definition.statKey,
+		cashReward = Config.competition.rewards.winnerCash,
+		menaceReward = Config.competition.rewards.winnerMenace,
+	}
+end
+
+Config.multiplayer = {
+	attackRangeStuds = ATTACK_RANGE,
+	attackerCooldownSeconds = ATTACKER_COOLDOWN,
+	victimCooldownSeconds = VICTIM_COOLDOWN,
+	starterProtectionSeconds = STARTER_PROTECTION,
+	maxDisruptionSeconds = MAX_DISRUPTION,
+	pairRewardWindowSeconds = ROLLING_CAP_WINDOW,
+	pairRewardLimit = ROLLING_CAP_HITS,
+	disruptiveMenaceReward = DISRUPTIVE_MENACE,
+	competitionIntervalSeconds = 60,
+	competitionAnnouncementSeconds = 10,
+	outcomeWeights = {
+		disruption = WEIGHT_DISRUPTION,
+		minor_benefit = WEIGHT_MINOR,
+		major_benefit = WEIGHT_MAJOR,
+	},
+	sabotage = multiplayerSabotage,
+	defences = multiplayerDefences,
+	competitions = multiplayerCompetitions,
+}
+
+-- ---------------------------------------------------------------------------
 -- Persistence
 -- ---------------------------------------------------------------------------
 
@@ -252,6 +314,14 @@ Config.test = {
 	-- Seconds of disruption used when forceOutcome = "disruption".
 	forcedDisruptionSeconds = 8,
 }
+
+-- Multiplayer accepts testOverrides.forceOutcome only in Studio. Wire it after
+-- Config.test exists so the default stays nil in production.
+if (Config.test :: any).forceOutcome ~= nil then
+	(Config.multiplayer :: any).testOverrides = {
+		forceOutcome = (Config.test :: any).forceOutcome,
+	}
+end
 
 -- ---------------------------------------------------------------------------
 -- Helpers
