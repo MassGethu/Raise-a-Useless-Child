@@ -405,6 +405,9 @@ function Transport.new(deps: any): any
 	self._services = deps.services
 	self._config = readConfig(deps.config)
 	self._states = {}
+	-- Pre-session state per Player: rate tokens and the revision counter, so
+	-- revisions stay monotonic per client across the pre-ready Sync and join.
+	self._preStates = {}
 	self._connections = {}
 	self._started = false
 	self._remotes = deps.remotes
@@ -534,11 +537,12 @@ function Transport:_getState(session: any): any
 	end
 
 	if state == nil then
+		local pre = self._preStates[session.player]
 		state = {
 			player = session.player,
 			userId = session.userId,
 			id = sessionId,
-			revision = 0,
+			revision = if pre ~= nil then pre.revision else 0,
 			tokens = self._config.rateLimitCapacity,
 			lastRefill = self._now(),
 			seen = {},
@@ -732,21 +736,30 @@ function Transport:_readCompetition(): any
 	return sanitizeCompetition(competition)
 end
 
+-- The v1 snapshot before readiness: zero balances and empty maps.
+local function zeroSnapshot(revision: number): any
+	return {
+		revision = revision,
+		ready = false,
+		cash = 0,
+		menace = 0,
+		ownedItems = {},
+		sabotageCharges = {},
+		competition = sanitizeCompetition(nil),
+	}
+end
+
 function Transport:_buildSnapshot(session: any): any
 	local state: any = self:_getState(session)
 	state.revision += 1
 	local revision = state.revision
+	local pre = self._preStates[session.player]
+	if pre ~= nil then
+		pre.revision = revision
+	end
 
 	if session.ready ~= true then
-		return {
-			revision = revision,
-			ready = false,
-			cash = 0,
-			menace = 0,
-			ownedItems = {},
-			sabotageCharges = {},
-			competition = sanitizeCompetition(nil),
-		}
+		return zeroSnapshot(revision)
 	end
 
 	local public = self:_readPublic(session)
@@ -898,10 +911,49 @@ function Transport:_route(session: any, request: any, target: any): (boolean, st
 	return false, "INVALID_REQUEST"
 end
 
+-- Requests that arrive before Lifecycle has a session for the player. Only
+-- Sync is served: it returns the zeroed v1 snapshot.
+function Transport:_handlePreSession(player: any, payload: any, requestId: string): ()
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return
+	end
+	local pre = self._preStates[player]
+	if pre == nil then
+		pre = {
+			revision = 0,
+			tokens = self._config.rateLimitCapacity,
+			lastRefill = self._now(),
+		}
+		self._preStates[player] = pre
+	end
+	if not self:_consumeToken(pre) then
+		self:_reply(player, requestId, false, "RATE_LIMITED")
+		return
+	end
+	local request = validateRequest(payload, self._config.requestIdMaxLength)
+	if request == nil then
+		self:_reply(player, requestId, false, "INVALID_REQUEST")
+		return
+	end
+	if request.action ~= ACTION_SYNC then
+		self:_reply(player, requestId, false, "NOT_READY")
+		return
+	end
+	pre.revision += 1
+	local remotes = self._remotes
+	if remotes ~= nil and remotes.StateUpdate ~= nil then
+		local snapshot = zeroSnapshot(pre.revision)
+		pcall(function()
+			remotes.StateUpdate:FireClient(player, snapshot)
+		end)
+	end
+	self:_reply(player, requestId, true, "OK")
+end
+
 function Transport:_handleRequest(player: any, payload: any, requestId: string): ()
 	local session = self:_lookupSession(player)
 	if session == nil then
-		self:_reply(player, requestId, false, "NOT_READY")
+		self:_handlePreSession(player, payload, requestId)
 		return
 	end
 	if session.active ~= true then
@@ -970,6 +1022,7 @@ function Transport:onLeave(player: any): ()
 	if player == nil then
 		return
 	end
+	self._preStates[player] = nil
 	local userId = player.UserId
 	for key, state in pairs(self._states) do
 		local stateAny: any = state
