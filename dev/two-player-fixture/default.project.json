@@ -1,0 +1,10 @@
+{
+  "name": "Raise a Useless Child - Two Player Fixture",
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "TwoPlayerFixture": { "$path": "src/Fixture.server.lua" }
+    }
+  }
+}
