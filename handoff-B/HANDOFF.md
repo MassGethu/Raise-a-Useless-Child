@@ -8,12 +8,12 @@ The owner-authorised baseline is **`b77f78929fb26b06e77a4e9868bbddcc97e7dd89`**.
 
 | Branch | Tip | Base | B-owned paths changed |
 |---|---|---|---|
-| `work/world` | `302239f8a18245d81a27c25be680c57866dc27bf` | b77f789 | `src/server/World/Builder.lua`, `src/server/World/Props.lua` (new), `src/server/World/PropData.lua` (new), `src/server/WorldService.lua` |
+| `work/world` | `d78de924d21a39c612f4e4184b74af4fad21e439` | b77f789 | `src/server/World/Builder.lua`, `src/server/World/Props.lua` (new), `src/server/World/PropData.lua` (new), `src/server/WorldService.lua` |
 | `work/multiplayer` | `79a02d378723d0356a7d5913fac954c50dfc9e2d` | b77f789 | `src/server/Multiplayer/{Config,OutcomeResolver,Runtime}.lua`, `src/server/MultiplayerService.lua` |
-| `work/ui` | `b6cdfed7725b879abe69a27066976f0a269f4dcb` | b77f789, then merged with `origin/main` `a080a44` (see note) | `src/client/Main.client.lua`, `src/client/UI/**` (incl. new `CompetitionPanel.lua`) |
+| `work/ui` | `f2ad4bad5680c4fa92417ca395b01a95edced988` | b77f789, then merged with `origin/main` `a080a44` (see note) | `src/client/Main.client.lua`, `src/client/UI/**` (incl. new `CompetitionPanel.lua`) |
 | `handoff/person-b` | see `git log origin/handoff/person-b` | b77f789 | `handoff-B/**` only |
 
-**Note on `work/ui` stacking.** Another session had already rebased the remote `work/ui` onto `origin/main` (`a080a44`, which is current `origin/main`). To avoid a force-push I merged rather than rewrote. As a result, `work/ui` contains A's main content as a merge parent. Against `origin/main`, the merge `b6cdfed` changes only `src/client/**`. The B-only linear history is `b77f789..c77ba7d`, and `patches/work-ui.patch` is generated from it.
+**Note on `work/ui` stacking.** Another session had already rebased the remote `work/ui` onto `origin/main` (`a080a44`, which is current `origin/main`). To avoid a force-push I merged rather than rewrote. As a result, `work/ui` contains A's main content as a merge parent. Against `origin/main`, the latest UI tip changes only `src/client/**`. The B-only linear history is `b77f789..c77ba7d`, and `patches/work-ui.patch` is generated from it.
 
 ## 2. Merge order and conflict recipe
 
@@ -78,20 +78,22 @@ Each check is listed with its status, the environment it ran in, and the outcome
 | Rojo build `work/world`, `work/multiplayer`, `work/ui` | PASSED | Rojo 7.6.1 CLI, macOS. All three built to `.rbxlx` without errors. |
 | Branches combine with A's integration | PASSED | Local merge onto `febc507`. Only B paths differ; tree `d301fa2`. |
 | Scratch recipe reproducible | PASSED | `make_scratch.sh` was re-run into a fresh worktree, reproducing the same tree `d301fa2`. Rojo build OK (393,367 bytes). |
-| Studio Edit: WorldSuite | PENDING | Updated in section 5a below. |
-| Studio Edit: MultiplayerSuite | PENDING | Updated in section 5a below. |
-| Studio Play Solo with real A services | PENDING | Updated in section 5a below. |
+| Studio Edit: WorldSuite | PASSED | Rebuilt scratch place; Edit command bar harness returned 67 passed / 0 failed. Donors were absent, so primitive fallbacks were exercised. |
+| Studio Edit: MultiplayerSuite | PASSED | Rebuilt scratch place; Edit command bar harness returned 90 passed / 0 failed. |
+| Studio Play Solo with real A services | PASSED (targeted) | Rebuilt scratch place: HUD rendered without overlap; six unique `HouseStyle` values and `CompetitionPrompt` were inspected; Shop prompt opened the catalog; Textbook purchase succeeded and showed the purchased feedback; CompetitionPrompt opened the School Showdown panel and displayed `No competition right now`. |
 | Two-client Studio test | UNAVAILABLE | The Studio MCP exposes only Play Solo. A multi-client Local Server needs the owner's test environment. A's `a73f125` now accepts the negative Studio user IDs that this test would use. |
 | Mobile emulation (device emulator) | UNAVAILABLE | The Studio Device Emulator cannot be driven through the MCP. By design, the client scales a 1280×720 canvas with `UIScale` (clamped 0.28–1.6, re-fit on `ViewportSize` change), switches every panel to a portrait layout, and clears the top bar by 44 px. This is unverified on an emulator. |
 | DataStore / live save | UNAVAILABLE | Persistence is A's Economy, which is volatile in Studio. B code does not touch DataStores. |
 
 ### 5a. Studio runtime results
 
-Studio runtime results will be filled in after the scratch place is run.
+The rebuilt `RAUC_Scratch_B2.rbxlx` place was run in Play Solo. The HUD was visible and the cash/menace pills no longer overlapped the centered child card. The Shop prompt opened the catalog, the Textbook item was purchased successfully, and the UI displayed “Purchased. Your child is trying it now.” The Competition board prompt opened a centered “School Showdown” panel with “No competition right now,” confirming prompt routing and the idle-state rendering. The final Play Solo run was stopped after this capture.
+
+Two issues found during this runtime pass were fixed before handoff: `Notices.lua` renamed its `feed` Frame field to `feedFrame` so it no longer shadowed the `Notices:feed()` method, and `Hud.lua` narrowed/repositioned the cash and menace pills with width-relative labels to remove the 1280×720 overlap.
 
 ## 6. What changed in this run
 
-**World (`302239f`)** builds six distinct compact homes, using `HOUSE_STYLES`:
+**World (`d78de92`)** builds six distinct compact homes, using `HOUSE_STYLES`:
 
 - Gable roof.
 - Flat roof with garage.
@@ -120,9 +122,9 @@ A three-bay school facade stands at x = 34, facing the street. It uses SchoolFro
 
 A failed `applyBenefit` is logged as a warning. A competition winner who leaves before the grant commits is re-captured. Grant attempts are capped at `MAX_COMPETITION_GRANT_ATTEMPTS = 5`; after that the event resolves with no winner.
 
-**UI (`c77ba7d`, merged as `b6cdfed`)**: `ProximityPromptService.PromptTriggered` routes on the prompt's `UiPanel` attribute to open the Shop or the new Competition panel. The panel shows the phase, the competition type and a `GetServerTimeNow` countdown. Its results card is modelled on SchoolUI `RoundResultsGui`: a black panel at 0.5 transparency showing "Victory!" or the type label, plus a winner line, for 6 s. It closes on ButtonB or Escape.
+**UI (`f2ad4ba`, with B-only linear history through `c77ba7d`)**: `ProximityPromptService.PromptTriggered` routes on the prompt's `UiPanel` attribute to open the Shop or the new Competition panel. The panel shows the phase, the competition type and a `GetServerTimeNow` countdown. Its results card is modelled on SchoolUI `RoundResultsGui`: a black panel at 0.5 transparency showing "Victory!" or the type label, plus a winner line, for 6 s. It closes on ButtonB or Escape.
 
-This commit also fixes a bug: the HUD and notices were labelling competitions with the opaque `eventId`. They now use `typeId`, and the fixtures were updated to match.
+This work also fixes a bug: the HUD and notices were labelling competitions with the opaque `eventId`. They now use `typeId`, and the fixtures were updated to match. The final runtime pass additionally includes the `feedFrame` shadowing fix and HUD overlap fix described in section 5a.
 
 ## 7. Asset inventory and provenance
 

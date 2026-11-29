@@ -1,7 +1,7 @@
 From c67e3f0b22ce68217d60fc7816030d879c777e27 Mon Sep 17 00:00:00 2001
 From: MassGethu <Aveng.ind18@gmail.com>
 Date: Sun, 29 Nov 2026 20:40:17 +0530
-Subject: [PATCH 1/4] feat(world): build neighborhood and manage plot lifecycle
+Subject: [PATCH 1/5] feat(world): build neighborhood and manage plot lifecycle
 
 Co-authored-by: Manus <dev-agent@manus.ai>
 ---
@@ -563,7 +563,7 @@ index 0000000..c2a368a
 From fa774386fad11830b29e0a160a35ecbaf1f39596 Mon Sep 17 00:00:00 2001
 From: MassGethu <Aveng.ind18@gmail.com>
 Date: Sun, 29 Nov 2026 21:37:15 +0530
-Subject: [PATCH 2/4] fix(world): keep child bounds inside rotated plots
+Subject: [PATCH 2/5] fix(world): keep child bounds inside rotated plots
 
 ---
  src/server/World/Builder.lua | 12 ++++++++----
@@ -599,7 +599,7 @@ index a56d0e3..d7c340f 100644
 From 3498d5366b9018314339163243f7b3947c507de0 Mon Sep 17 00:00:00 2001
 From: MassGethu <Aveng.ind18@gmail.com>
 Date: Sun, 29 Nov 2026 21:55:05 +0530
-Subject: [PATCH 3/4] feat(world): make neighbourhood route readable
+Subject: [PATCH 3/5] feat(world): make neighbourhood route readable
 
 ---
  src/server/World/Builder.lua | 33 +++++++++++++++++++++++++--------
@@ -737,7 +737,7 @@ index c2a368a..e7ec526 100644
 From 302239f8a18245d81a27c25be680c57866dc27bf Mon Sep 17 00:00:00 2001
 From: MassGethu <Aveng.ind18@gmail.com>
 Date: Sun, 29 Nov 2026 23:30:30 +0530
-Subject: [PATCH 4/4] feat(world): distinct homes, panel prompts, donor props
+Subject: [PATCH 4/5] feat(world): distinct homes, panel prompts, donor props
  and school facade
 
 Give the six homes distinct roofs, garages, chimneys, fences and trees
@@ -1431,6 +1431,65 @@ index 0000000..fda28ee
 +end
 +
 +return Props
+-- 
+2.55.0
+
+
+From d78de924d21a39c612f4e4184b74af4fad21e439 Mon Sep 17 00:00:00 2001
+From: MassGethu <Aveng.ind18@gmail.com>
+Date: Sun, 29 Nov 2026 23:57:12 +0530
+Subject: [PATCH 5/5] fix(world): give each house a unique HouseStyle name
+
+Plot01 and Plot04 both reported HouseStyle=gable because the attribute
+was derived from roof and garage only. Each style now carries a name
+(gable, flat-garage, hip-two-storey, wide-gable, steep, gable-garage)
+that is exposed as the attribute. Found in scratch Play Solo.
+
+Co-authored-by: Manus <dev-agent@manus.ai>
+---
+ src/server/World/Builder.lua | 15 ++++++++-------
+ 1 file changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/src/server/World/Builder.lua b/src/server/World/Builder.lua
+index 625409e..686bd0e 100644
+--- a/src/server/World/Builder.lua
++++ b/src/server/World/Builder.lua
+@@ -39,6 +39,7 @@ local PATH_COLOURS: { Color3 } = {
+ -- Six compact, visually distinct homes. Every footprint stays inside the
+ -- 40 x 36 lot behind the child yard (local z < 0 faces the public hub).
+ type HouseStyle = {
++	name: string, -- unique per lot; exposed as the HouseStyle attribute
+ 	width: number,
+ 	height: number,
+ 	depth: number,
+@@ -53,12 +54,12 @@ type HouseStyle = {
+ }
+ 
+ local HOUSE_STYLES: { HouseStyle } = {
+-	{ width = 18, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(122, 64, 54), chimney = true, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
+-	{ width = 16, height = 10, depth = 13, roof = "flat", roofColour = Color3.fromRGB(64, 70, 84), chimney = false, garage = true, fence = false, tree = true, upperWindows = false, material = Enum.Material.SmoothPlastic },
+-	{ width = 14, height = 15, depth = 12, roof = "hip", roofColour = Color3.fromRGB(58, 84, 120), chimney = false, garage = false, fence = true, tree = true, upperWindows = true, material = Enum.Material.WoodPlanks },
+-	{ width = 22, height = 8, depth = 14, roof = "gable", roofColour = Color3.fromRGB(86, 64, 112), chimney = false, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Plaster },
+-	{ width = 15, height = 7, depth = 13, roof = "steep", roofColour = Color3.fromRGB(54, 98, 74), chimney = true, garage = false, fence = false, tree = true, upperWindows = false, material = Enum.Material.WoodPlanks },
+-	{ width = 17, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(128, 56, 92), chimney = true, garage = true, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
++	{ name = "gable", width = 18, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(122, 64, 54), chimney = true, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
++	{ name = "flat-garage", width = 16, height = 10, depth = 13, roof = "flat", roofColour = Color3.fromRGB(64, 70, 84), chimney = false, garage = true, fence = false, tree = true, upperWindows = false, material = Enum.Material.SmoothPlastic },
++	{ name = "hip-two-storey", width = 14, height = 15, depth = 12, roof = "hip", roofColour = Color3.fromRGB(58, 84, 120), chimney = false, garage = false, fence = true, tree = true, upperWindows = true, material = Enum.Material.WoodPlanks },
++	{ name = "wide-gable", width = 22, height = 8, depth = 14, roof = "gable", roofColour = Color3.fromRGB(86, 64, 112), chimney = false, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Plaster },
++	{ name = "steep", width = 15, height = 7, depth = 13, roof = "steep", roofColour = Color3.fromRGB(54, 98, 74), chimney = true, garage = false, fence = false, tree = true, upperWindows = false, material = Enum.Material.WoodPlanks },
++	{ name = "gable-garage", width = 17, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(128, 56, 92), chimney = true, garage = true, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
+ }
+ 
+ local function makePart(
+@@ -179,7 +180,7 @@ local function makeHouse(plot: Model, id: number, frame: CFrame): Model
+ 	local houseColour = HOUSE_COLOURS[id]
+ 	local house = Instance.new("Model")
+ 	house.Name = "House"
+-	house:SetAttribute("HouseStyle", style.roof .. (if style.garage then "+garage" else ""))
++	house:SetAttribute("HouseStyle", style.name)
+ 	house.Parent = plot
+ 
+ 	local bodyCentreZ = 1 + style.depth / 2
 -- 
 2.55.0
 
