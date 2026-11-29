@@ -9,7 +9,7 @@ Date 2026-11-29. Account `Jarvis-J-Jacob`, repository `MassGethu/Raise-a-Useless
 | Owner baseline | `a080a44` (`origin/main`, "fix(ui): show buttons, layer panels and guard sabotage confirm") |
 | Integration candidate | `a73f125` (`origin/integration/candidate`) |
 | Merged branches | `milestone/multiplayer-loop` `a940c26`, `milestone/world-neighborhood` `b50c020`, `milestone/ui-first-minute` `06effa4`, `milestone/ui-feedback` `486ce78` |
-| Tip | `c580551` (`integration/final`) |
+| Tip | `c580551` plus report commit `2b77393` (`integration/final`) |
 | Build output | `build/RaiseAUselessChild.rbxlx` (319,078 bytes, Rojo 7.6.1) |
 
 Every merge was a clean ort merge with no conflicts. The older fix branches
