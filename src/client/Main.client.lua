@@ -81,6 +81,19 @@ hud.root.Position = UDim2.fromOffset(0, Config.TopBarClearance)
 notices = Notices.new(canvas, net, player.UserId)
 local controls = Controls.new(canvas, shop, targeting)
 
+-- While a full panel is open, the HUD, action bar and ambient notices step
+-- aside so the panel has the screen to itself. Alerts stay on top.
+local function refreshChrome()
+	local panelOpen = shop.isOpen or targeting.isOpen
+	hud:setVisible(not panelOpen)
+	controls:setBarVisible(not panelOpen)
+	notices:setAmbient(not panelOpen)
+end
+shop.onOpen = refreshChrome
+shop.onClose = refreshChrome
+targeting.onOpen = refreshChrome
+targeting.onClose = refreshChrome
+
 task.spawn(function()
 	net:start()
 	local catalog

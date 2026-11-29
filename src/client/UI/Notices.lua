@@ -33,6 +33,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 		Position = UDim2.new(1, -24, 0, 96),
 		Size = UDim2.fromOffset(360, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
+		ZIndex = 4,
 		Parent = parent,
 	})
 	Util.create("UIListLayout", {
@@ -45,9 +46,10 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 		Name = "VictimAlert",
 		Size = UDim2.fromOffset(640, 96),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 172),
+		Position = UDim2.new(0.5, 0, 0, 210),
 		BackgroundColor3 = Theme.Colors.panel,
 		Visible = false,
+		ZIndex = 30,
 		Parent = parent,
 	})
 	local alertStroke = self.alertFrame:FindFirstChildOfClass("UIStroke")
@@ -73,6 +75,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 		Position = UDim2.new(0.5, 0, 1, -170),
 		BackgroundColor3 = Theme.Colors.raised,
 		Visible = false,
+		ZIndex = 4,
 		Parent = parent,
 	})
 	self.toastText = Util.label({
@@ -91,6 +94,12 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 		self:handleNotice(notice)
 	end)
 	return self
+end
+
+-- Hides the feed and toast while a full panel is open.
+function Notices:setAmbient(visible: boolean)
+	self.feed.Visible = visible
+	self.toastFrame.Visible = visible and self.toastFrame.Visible
 end
 
 function Notices:setCatalog(catalog: any)
@@ -203,8 +212,8 @@ function Notices:alert(message: string, tone: string?)
 	self.alertText.Text = message
 	self.alertText.TextColor3 = color
 	self.alertFrame.Visible = true
-	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 152)
-	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 172) })
+	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 190)
+	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 210) })
 	self.alertToken = (self.alertToken or 0) + 1
 	local token = self.alertToken
 	task.delay(Config.NoticeWideSeconds, function()

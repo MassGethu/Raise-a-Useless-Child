@@ -154,6 +154,9 @@ function Util.button(props: Props): TextButton
 		sound.PlayOnRemove = true
 		sound:Destroy()
 	end)
+	if propsTable.Parent then
+		button.Parent = propsTable.Parent
+	end
 	return button
 end
 

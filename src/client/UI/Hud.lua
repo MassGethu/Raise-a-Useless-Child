@@ -55,6 +55,7 @@ function Hud.new(parent: Instance, store: any): any
 		Name = "Hud",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
+		ZIndex = 2,
 		Parent = parent,
 	})
 	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
@@ -146,6 +147,10 @@ function Hud.new(parent: Instance, store: any): any
 	self:render(store:get())
 	self:startClock()
 	return self
+end
+
+function Hud:setVisible(visible: boolean)
+	self.root.Visible = visible
 end
 
 function Hud:pulse(scale: UIScale)
