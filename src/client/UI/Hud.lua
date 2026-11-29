@@ -271,14 +271,14 @@ function Hud:renderClock(state: any)
 
 	local competition = state.competition or { phase = "idle" }
 	if competition.phase == "announced" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.competitionLabel(competition.typeId, competition.eventId)
 		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
 		self.banner.Visible = true
 		self.banner.BackgroundColor3 = Theme.Colors.raised
 		self.bannerText.TextColor3 = Theme.Colors.warn
 		self.bannerText.Text = event .. " starts in " .. Format.time(left)
 	elseif competition.phase == "resolved" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.competitionLabel(competition.typeId, competition.eventId)
 		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
 		local name = winner and winner.DisplayName or "Someone"
 		self.banner.Visible = true

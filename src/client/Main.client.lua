@@ -6,6 +6,7 @@
 -- renders server snapshots. It never changes Cash, Menace, items or rewards.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -22,6 +23,7 @@ local Notices = require(UI.Notices)
 local Shop = require(UI.Shop)
 local Targeting = require(UI.Targeting)
 local Controls = require(UI.Controls)
+local CompetitionPanel = require(UI.CompetitionPanel)
 
 local screen = Instance.new("ScreenGui")
 screen.Name = "RaiseAUselessChildUI"
@@ -50,6 +52,7 @@ local hud
 local controls
 local shop
 local targeting
+local competition
 
 local function isPortrait(viewport: Vector2): boolean
 	return viewport.X < viewport.Y or viewport.X < 700
@@ -75,6 +78,9 @@ local function resize()
 	end
 	if notices then
 		notices:setPortrait(portrait)
+	end
+	if competition then
+		competition:setPortrait(portrait)
 	end
 end
 
@@ -104,12 +110,13 @@ end)
 hud = Hud.new(canvas, store)
 notices = Notices.new(canvas, net, player.UserId)
 controls = Controls.new(canvas, shop, targeting)
+competition = CompetitionPanel.new(canvas, store, player.UserId)
 resize()
 
 -- While a full panel is open, the HUD, action bar and ambient notices step
 -- aside so the panel has the screen to itself. Alerts stay on top.
 local function refreshChrome()
-	local panelOpen = shop.isOpen or targeting.isOpen
+	local panelOpen = shop.isOpen or targeting.isOpen or competition.isOpen
 	hud:setVisible(not panelOpen)
 	controls:setBarVisible(not panelOpen)
 	notices:setAmbient(not panelOpen)
@@ -118,6 +125,29 @@ shop.onOpen = refreshChrome
 shop.onClose = refreshChrome
 targeting.onOpen = refreshChrome
 targeting.onClose = refreshChrome
+competition.onOpen = refreshChrome
+competition.onClose = refreshChrome
+
+-- World ProximityPrompts (Workspace.Neighbourhood.Shop.Counter.ShopPrompt and
+-- CompetitionArea.EntryBoard.CompetitionPrompt) carry a UiPanel attribute.
+-- The engine supplies keyboard (E), gamepad (ButtonX) and touch activation;
+-- prompts only open local panels, and every mutation still goes through
+-- ActionRequest.
+ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
+	if triggeringPlayer ~= player then
+		return
+	end
+	local panel = prompt:GetAttribute("UiPanel")
+	if panel == "Shop" then
+		targeting:close()
+		competition:close()
+		shop:open()
+	elseif panel == "Competition" then
+		shop:close()
+		targeting:close()
+		competition:open()
+	end
+end)
 
 task.spawn(function()
 	net:start()

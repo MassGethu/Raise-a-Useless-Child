@@ -71,6 +71,33 @@ function Format.title(id: string?): string
 	return #words > 0 and table.concat(words, " ") or "Unknown"
 end
 
+-- Competitions are named by their type (maths_exam, gaming_tournament). The
+-- server eventId is an opaque "<server>:competition:<n>" key, so it is only
+-- used as a last resort and never shown raw.
+local COMPETITION_LABELS = {
+	maths_exam = "Maths Exam",
+	gaming_tournament = "Gaming Tournament",
+}
+
+function Format.competitionLabel(typeId: string?, eventId: string?): string
+	if type(typeId) == "string" and typeId ~= "" then
+		return COMPETITION_LABELS[typeId] or Format.title(typeId)
+	end
+	if type(eventId) == "string" and COMPETITION_LABELS[eventId] then
+		return COMPETITION_LABELS[eventId]
+	end
+	return "Competition"
+end
+
+function Format.competitionStat(typeId: string?): string
+	if typeId == "maths_exam" then
+		return "Highest Intelligence wins"
+	elseif typeId == "gaming_tournament" then
+		return "Highest Gaming wins"
+	end
+	return "Highest score wins"
+end
+
 export type CatalogEntry = {
 	id: string,
 	label: string?,
@@ -180,7 +207,7 @@ function Format.noticeText(
 		end
 		return "Your " .. item .. " is active.", "good"
 	elseif kind == "Competition" then
-		local event = labelFor(notice.eventId)
+		local event = Format.competitionLabel(notice.itemId, notice.eventId)
 		if notice.outcome == "announced" then
 				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
 			elseif notice.outcome == "resolved" then

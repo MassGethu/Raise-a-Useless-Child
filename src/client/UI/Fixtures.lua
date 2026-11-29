@@ -165,9 +165,9 @@ end
 
 function Fixtures:simulateCompetition(phase: string)
 	if phase == "announced" then
-		self.competition = { phase = "announced", eventId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
+		self.competition = { phase = "announced", eventId = "fixture:competition:1", typeId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
 	elseif phase == "resolved" then
-		self.competition = { phase = "resolved", eventId = "maths_exam", winnerUserId = 1001 }
+		self.competition = { phase = "resolved", eventId = "fixture:competition:1", typeId = "maths_exam", winnerUserId = 1001 }
 	else
 		self.competition = { phase = "idle" }
 	end
@@ -185,10 +185,10 @@ function Fixtures:start()
 	task.spawn(function()
 		while true do
 			task.wait(14)
-			self.competition = { phase = "announced", eventId = "gaming_tournament", endsAt = workspace:GetServerTimeNow() + 10 }
+			self.competition = { phase = "announced", eventId = "fixture:competition:2", typeId = "gaming_tournament", endsAt = workspace:GetServerTimeNow() + 10 }
 			self:publish()
 			task.wait(10)
-			self.competition = { phase = "resolved", eventId = "gaming_tournament", winnerUserId = 1001 }
+			self.competition = { phase = "resolved", eventId = "fixture:competition:2", typeId = "gaming_tournament", winnerUserId = 1001 }
 			self:publish()
 			task.wait(6)
 			self.competition = { phase = "idle" }
