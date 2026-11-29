@@ -1,0 +1,12 @@
+{
+  "name": "Raise a Useless Child",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {"$className": "ReplicatedStorage", "Shared": {"$path": "src/shared"}},
+    "ServerScriptService": {"$className": "ServerScriptService", "GameServer": {"$path": "src/server"}},
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {"$className": "StarterPlayerScripts", "GameClient": {"$path": "src/client"}}
+    }
+  }
+}
