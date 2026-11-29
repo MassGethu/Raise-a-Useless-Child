@@ -44,6 +44,7 @@ function Suite.run(options)
 	check("Plots folder has six plots", plots and #plots:GetChildren() == 6, plots and #plots:GetChildren())
 
 	local signatures = {}
+	local styleNames = {}
 	for id = 1, 6 do
 		local plot = plots:FindFirstChild(string.format("Plot%02d", id))
 		local ok = plot and plot:GetAttribute("PlotId") == id
@@ -60,6 +61,7 @@ function Suite.run(options)
 				end
 			end
 			local body = house:FindFirstChild("HouseBody")
+			styleNames[tostring(house:GetAttribute("HouseStyle"))] = true
 			signatures[string.format("%s|%d|%s", tostring(house:GetAttribute("HouseStyle")), count, body and tostring(body.Size) or "?")] = true
 		end
 		-- ChildSpawn must sit inside Bounds so the NPC starts in its own yard.
@@ -74,6 +76,11 @@ function Suite.run(options)
 		distinct += 1
 	end
 	check("six distinct house styles", distinct == 6, distinct)
+	local named = 0
+	for _ in styleNames do
+		named += 1
+	end
+	check("six unique HouseStyle attributes", named == 6, named)
 
 	local shop = hood:FindFirstChild("Shop")
 	local area = hood:FindFirstChild("CompetitionArea")
