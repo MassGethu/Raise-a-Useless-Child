@@ -23,6 +23,9 @@ export type ResolvedConfig = {
 	loadLockTimeout: number,
 	storeName: string,
 	persistenceMode: string,
+	persistenceReason: string,
+	leaseWaitSeconds: number,
+	grantRetentionSeconds: number,
 	starterBaseStats: { [string]: number },
 }
 
@@ -108,23 +111,49 @@ local function copyStats(source: any): { [string]: number }
 	return stats
 end
 
-function Config.resolve(rawConfig: any, isStudio: boolean): ResolvedConfig
+function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): ResolvedConfig
 	local root = type(rawConfig) == "table" and rawConfig or {}
 	local economy = type(root.economy) == "table" and root.economy or root
 	local persistence = type(root.persistence) == "table" and root.persistence or {}
 
-	local mode = persistence.mode
-	if type(mode) ~= "string" then
-		mode = economy.persistenceMode
+	-- Requested mode: "durable", "volatile" or anything else for automatic.
+	local requested = persistence.mode
+	if type(requested) ~= "string" then
+		requested = economy.persistenceMode
 	end
-	if type(mode) ~= "string" then
-		mode = root.persistenceMode
-	end
-	if mode ~= "durable" and mode ~= "volatile" then
-		mode = if isStudio then "volatile" else "durable"
+	if type(requested) ~= "string" then
+		requested = root.persistenceMode
 	end
 	if persistence.durable == true or economy.durable == true then
-		mode = "durable"
+		requested = "durable"
+	end
+
+	-- Studio stays volatile unless the owner's designated test place opts in:
+	-- persistence.mode = "durable", persistence.testPlaceId = that place and
+	-- test.allowDurableSaves = true. Live servers save durably unless the
+	-- config explicitly asks for volatile mode.
+	local test = type(root.test) == "table" and root.test or {}
+	local testPlaceId = finite(persistence.testPlaceId) or 0
+	local currentPlaceId = finite(placeId) or 0
+	local mode
+	local reason
+	if isStudio then
+		local designated = testPlaceId > 0 and currentPlaceId == testPlaceId and test.allowDurableSaves == true
+		if requested == "durable" and designated then
+			mode = "durable"
+			reason = "designated Studio test place"
+		else
+			mode = "volatile"
+			reason = if requested == "durable" then "Studio durable request refused: not the designated test place" else "Studio default"
+		end
+	else
+		if requested == "volatile" then
+			mode = "volatile"
+			reason = "explicit volatile config"
+		else
+			mode = "durable"
+			reason = "live server default"
+		end
 	end
 
 	local starterStats = copyStats(economy.starterBaseStats or root.starterBaseStats)
@@ -150,6 +179,9 @@ function Config.resolve(rawConfig: any, isStudio: boolean): ResolvedConfig
 		loadLockTimeout = numberFrom(economy, root, "loadLockTimeout", 15, 1, 120),
 		storeName = stringFrom(economy, root, "storeName", "RaiseAUselessChild_v1"),
 		persistenceMode = mode,
+		persistenceReason = reason,
+		leaseWaitSeconds = numberFrom(economy, root, "leaseWaitSeconds", 6, 0, 30),
+		grantRetentionSeconds = numberFrom(economy, root, "grantRetentionSeconds", 900, 1, 86400),
 		starterBaseStats = starterStats,
 	}
 end
