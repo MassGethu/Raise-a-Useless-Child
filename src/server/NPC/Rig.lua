@@ -1,32 +1,100 @@
 --!nonstrict
 -- NPC/Rig.lua
--- Builds the child model and animates it procedurally.
+-- Builds the child as a reproducible R15 rig and animates it procedurally.
 --
--- The rig is a plain R6-shaped part hierarchy: an anchored HumanoidRootPart
--- holds the assembly, and Motor6D joints (with C1 = identity) position every
--- other part as part0.CFrame * C0. Poses therefore only have to write C0, which
--- keeps animation asset-free, deterministic and cheap: seven CFrame writes per
--- child per tick, with no Humanoid physics to fall over, clip or path-fail.
+-- The rig uses the standard R15 layout: HumanoidRootPart, 15 body parts, the
+-- R15 Motor6D names (Root, Waist, Neck, Left/Right Shoulder, Elbow, Wrist,
+-- Hip, Knee and Ankle), a Humanoid with RigType R15 and an Animator.
+-- The root stays anchored. The server writes Motor6D.C0 for each pose frame.
+-- C0 replicates to every client, so all players see the same reaction without
+-- animation assets, Toolbox access or animation permissions. Elbows, wrists,
+-- knees and ankles stay straight, so each limb moves from its shoulder or hip.
 --
 -- PrimaryPart is HumanoidRootPart, which Multiplayer uses for range checks.
 
 local Rig = {}
 
-local TORSO_SIZE = Vector3.new(2, 2, 1)
-local HEAD_SIZE = Vector3.new(2, 1, 1)
-local LIMB_SIZE = Vector3.new(1, 2, 1)
+-- Layout in root space: the feet touch y = -3 and the head top is y = 2.3,
+-- so Config.groundOffset (3) still puts the feet on the ChildSpawn marker.
+local ROOT_SIZE = Vector3.new(2, 2, 1)
+local SIZES = {
+	LowerTorso = Vector3.new(2, 0.6, 1),
+	UpperTorso = Vector3.new(2, 1.4, 1),
+	Head = Vector3.new(1.3, 1.3, 1.2),
+	UpperArm = Vector3.new(1, 1, 1),
+	LowerArm = Vector3.new(1, 0.75, 1),
+	Hand = Vector3.new(1, 0.25, 1),
+	UpperLeg = Vector3.new(1, 1, 1),
+	LowerLeg = Vector3.new(1, 0.75, 1),
+	Foot = Vector3.new(1, 0.25, 1),
+}
 
-local SHOULDER = { left = CFrame.new(-1, 1, 0), right = CFrame.new(1, 1, 0) }
-local HIP = { left = CFrame.new(-0.5, -1, 0), right = CFrame.new(0.5, -1, 0) }
-local NECK = CFrame.new(0, 1, 0)
-local DOWN_ONE = CFrame.new(0, -1, 0)
-local UP_HALF = CFrame.new(0, 0.5, 0)
+local HIP_HEIGHT = 2 -- root bottom (y = -1) to the feet (y = -3)
+local ROOT_C0 = CFrame.new(0, -0.7, 0) -- LowerTorso centre in root space
+local WAIST = { c0 = CFrame.new(0, 0.3, 0), c1 = CFrame.new(0, -0.7, 0) }
+local NECK = { c0 = CFrame.new(0, 0.7, 0), c1 = CFrame.new(0, -0.65, 0) }
+local SHOULDER = { left = CFrame.new(-1.5, 0.7, 0), right = CFrame.new(1.5, 0.7, 0) }
+local HIP = { left = CFrame.new(-0.5, -0.3, 0), right = CFrame.new(0.5, -0.3, 0) }
+local LIMB_TOP = CFrame.new(0, 0.5, 0) -- top of an upper arm or an upper leg
+local MIDDLE = { c0 = CFrame.new(0, -0.5, 0), c1 = CFrame.new(0, 0.375, 0) } -- elbow and knee
+local END = { c0 = CFrame.new(0, -0.375, 0), c1 = CFrame.new(0, 0.125, 0) } -- wrist and ankle
+
+-- Prop offsets in Activities are measured from the centre of a 2-stud arm.
+-- The upper arm centre is 0.5 studs higher, so props move down by 0.5 studs.
+local ARM_CENTRE = CFrame.new(0, -0.5, 0)
 
 local DEFAULT_PALETTE = {
 	skin = Color3.fromRGB(242, 196, 160),
 	shirt = Color3.fromRGB(240, 92, 92),
 	pants = Color3.fromRGB(64, 84, 140),
 }
+
+-- Body part name -> size key and palette key.
+local BODY = {
+	{ "LowerTorso", "LowerTorso", "pants" },
+	{ "UpperTorso", "UpperTorso", "shirt" },
+	{ "Head", "Head", "skin" },
+	{ "LeftUpperArm", "UpperArm", "shirt" },
+	{ "LeftLowerArm", "LowerArm", "skin" },
+	{ "LeftHand", "Hand", "skin" },
+	{ "RightUpperArm", "UpperArm", "shirt" },
+	{ "RightLowerArm", "LowerArm", "skin" },
+	{ "RightHand", "Hand", "skin" },
+	{ "LeftUpperLeg", "UpperLeg", "pants" },
+	{ "LeftLowerLeg", "LowerLeg", "pants" },
+	{ "LeftFoot", "Foot", "pants" },
+	{ "RightUpperLeg", "UpperLeg", "pants" },
+	{ "RightLowerLeg", "LowerLeg", "pants" },
+	{ "RightFoot", "Foot", "pants" },
+}
+
+-- Joint name, Part0, Part1, C0, C1. The order is parent before child.
+local JOINTS = {
+	{ "Root", "HumanoidRootPart", "LowerTorso", ROOT_C0, CFrame.new() },
+	{ "Waist", "LowerTorso", "UpperTorso", WAIST.c0, WAIST.c1 },
+	{ "Neck", "UpperTorso", "Head", NECK.c0, NECK.c1 },
+	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", SHOULDER.left, LIMB_TOP },
+	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", MIDDLE.c0, MIDDLE.c1 },
+	{ "LeftWrist", "LeftLowerArm", "LeftHand", END.c0, END.c1 },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", SHOULDER.right, LIMB_TOP },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", MIDDLE.c0, MIDDLE.c1 },
+	{ "RightWrist", "RightLowerArm", "RightHand", END.c0, END.c1 },
+	{ "LeftHip", "LowerTorso", "LeftUpperLeg", HIP.left, LIMB_TOP },
+	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", MIDDLE.c0, MIDDLE.c1 },
+	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", END.c0, END.c1 },
+	{ "RightHip", "LowerTorso", "RightUpperLeg", HIP.right, LIMB_TOP },
+	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", MIDDLE.c0, MIDDLE.c1 },
+	{ "RightAnkle", "RightLowerLeg", "RightFoot", END.c0, END.c1 },
+}
+
+Rig.PART_NAMES = {}
+for _, entry in BODY do
+	table.insert(Rig.PART_NAMES, entry[1])
+end
+Rig.JOINT_NAMES = {}
+for _, entry in JOINTS do
+	table.insert(Rig.JOINT_NAMES, entry[1])
+end
 
 local function angles(a)
 	if not a then
@@ -52,15 +120,17 @@ local function makePart(name, size, color, parent)
 	return part
 end
 
-local function makeMotor(name, part0, part1, c0)
+local function makeMotor(name, part0, part1, c0, c1)
 	local motor = Instance.new("Motor6D")
 	motor.Name = name
 	motor.Part0 = part0
 	motor.Part1 = part1
 	motor.C0 = c0
-	motor.C1 = CFrame.new()
-	-- Parented under the limb, matching how rig tools expect to find joints.
+	motor.C1 = c1
+	-- Parented under Part1, which is where R15 tools expect to find joints.
 	motor.Parent = part1
+	-- Place Part1 now, so props welded before the first physics step line up.
+	part1.CFrame = part0.CFrame * c0 * c1:Inverse()
 	return motor
 end
 
@@ -69,9 +139,10 @@ local function makeFace(head)
 	eyes.Name = "Face"
 	eyes.Parent = head
 
+	local front = -(head.Size.Z / 2) - 0.02
 	for _, side in { -1, 1 } do
 		local eye = makePart("Eye", Vector3.new(0.22, 0.28, 0.08), Color3.fromRGB(28, 28, 32), eyes)
-		eye.CFrame = head.CFrame * CFrame.new(side * 0.36, 0.16, -0.52)
+		eye.CFrame = head.CFrame * CFrame.new(side * 0.36, 0.16, front)
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = head
 		weld.Part1 = eye
@@ -79,11 +150,31 @@ local function makeFace(head)
 	end
 
 	local mouth = makePart("Mouth", Vector3.new(0.5, 0.1, 0.08), Color3.fromRGB(96, 44, 44), eyes)
-	mouth.CFrame = head.CFrame * CFrame.new(0, -0.24, -0.52)
+	mouth.CFrame = head.CFrame * CFrame.new(0, -0.26, front)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = head
 	weld.Part1 = mouth
 	weld.Parent = mouth
+end
+
+local function makeHumanoid(model)
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = HIP_HEIGHT
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.BreakJointsOnDeath = false
+	humanoid.RequiresNeck = false
+	-- The root is anchored and the server scripts every pose, so the
+	-- Humanoid state machine has nothing to do.
+	pcall(function()
+		humanoid.EvaluateStateMachine = false
+	end)
+	humanoid.Parent = model
+
+	local animator = Instance.new("Animator")
+	animator.Parent = humanoid
+	return humanoid, animator
 end
 
 -- Builds the child at `position` (the root CFrame, already raised off the ground).
@@ -93,27 +184,29 @@ function Rig.build(position, palette)
 	local model = Instance.new("Model")
 	model.Name = "UselessChild"
 
-	local root = makePart("HumanoidRootPart", TORSO_SIZE, palette.skin, model)
+	local root = makePart("HumanoidRootPart", ROOT_SIZE, palette.skin, model)
 	root.Transparency = 1
 	root.Anchored = true
 	root.CanQuery = true
 	root.CFrame = position
 
-	local torso = makePart("Torso", TORSO_SIZE, palette.shirt, model)
-	local head = makePart("Head", HEAD_SIZE, palette.skin, model)
-	local leftArm = makePart("Left Arm", LIMB_SIZE, palette.skin, model)
-	local rightArm = makePart("Right Arm", LIMB_SIZE, palette.skin, model)
-	local leftLeg = makePart("Left Leg", LIMB_SIZE, palette.pants, model)
-	local rightLeg = makePart("Right Leg", LIMB_SIZE, palette.pants, model)
+	local parts = { HumanoidRootPart = root }
+	local tintParts = {}
+	for _, entry in BODY do
+		local part = makePart(entry[1], SIZES[entry[2]], palette[entry[3]], model)
+		part.CFrame = position
+		parts[entry[1]] = part
+		table.insert(tintParts, { part = part, key = entry[3] })
+	end
 
-	torso.CFrame = position
-	head.CFrame = position * CFrame.new(0, 1.5, 0)
-	leftArm.CFrame = position * CFrame.new(-1, 0, 0)
-	rightArm.CFrame = position * CFrame.new(1, 0, 0)
-	leftLeg.CFrame = position * CFrame.new(-0.5, -2, 0)
-	rightLeg.CFrame = position * CFrame.new(0.5, -2, 0)
+	local motors = {}
+	for _, entry in JOINTS do
+		motors[entry[1]] = makeMotor(entry[1], parts[entry[2]], parts[entry[3]], entry[4], entry[5])
+	end
 
-	makeFace(head)
+	local humanoid, animator = makeHumanoid(model)
+
+	makeFace(parts.Head)
 
 	local propFolder = Instance.new("Folder")
 	propFolder.Name = "Props"
@@ -122,22 +215,29 @@ function Rig.build(position, palette)
 	local rig = {
 		model = model,
 		root = root,
-		torso = torso,
-		head = head,
-		leftArm = leftArm,
-		rightArm = rightArm,
-		leftLeg = leftLeg,
-		rightLeg = rightLeg,
+		humanoid = humanoid,
+		animator = animator,
+		parts = parts,
+		tintParts = tintParts,
+		torso = parts.UpperTorso,
+		lowerTorso = parts.LowerTorso,
+		head = parts.Head,
+		leftArm = parts.LeftUpperArm,
+		rightArm = parts.RightUpperArm,
+		rightHand = parts.RightHand,
+		leftLeg = parts.LeftUpperLeg,
+		rightLeg = parts.RightUpperLeg,
 		propFolder = propFolder,
 		prop = nil,
 		palette = palette,
+		motors = motors,
 		joints = {
-			root = makeMotor("RootJoint", root, torso, CFrame.new()),
-			neck = makeMotor("Neck", torso, head, NECK * UP_HALF),
-			leftShoulder = makeMotor("Left Shoulder", torso, leftArm, SHOULDER.left * DOWN_ONE),
-			rightShoulder = makeMotor("Right Shoulder", torso, rightArm, SHOULDER.right * DOWN_ONE),
-			leftHip = makeMotor("Left Hip", torso, leftLeg, HIP.left * DOWN_ONE),
-			rightHip = makeMotor("Right Hip", torso, rightLeg, HIP.right * DOWN_ONE),
+			root = motors.Root,
+			neck = motors.Neck,
+			leftShoulder = motors.LeftShoulder,
+			rightShoulder = motors.RightShoulder,
+			leftHip = motors.LeftHip,
+			rightHip = motors.RightHip,
 		},
 	}
 
@@ -355,16 +455,22 @@ function Rig.hasPose(name)
 end
 
 -- Applies one pose frame. `t` is activity-local seconds.
+-- `hop` lifts the body and `spinBody` turns it through the Root joint, so the
+-- anchored HumanoidRootPart (used for range checks) never drifts.
 function Rig.setPose(rig, name, t, speed)
 	local poseFn = POSES[name] or POSES.idle
 	local pose = poseFn(t or 0, speed or 0)
 	local joints = rig.joints
 
-	joints.leftShoulder.C0 = SHOULDER.left * angles(pose.leftArm) * DOWN_ONE
-	joints.rightShoulder.C0 = SHOULDER.right * angles(pose.rightArm) * DOWN_ONE
-	joints.leftHip.C0 = HIP.left * angles(pose.leftLeg) * DOWN_ONE
-	joints.rightHip.C0 = HIP.right * angles(pose.rightLeg) * DOWN_ONE
-	joints.neck.C0 = NECK * angles(pose.head) * UP_HALF
+	joints.leftShoulder.C0 = SHOULDER.left * angles(pose.leftArm)
+	joints.rightShoulder.C0 = SHOULDER.right * angles(pose.rightArm)
+	joints.leftHip.C0 = HIP.left * angles(pose.leftLeg)
+	joints.rightHip.C0 = HIP.right * angles(pose.rightLeg)
+	joints.neck.C0 = NECK.c0 * angles(pose.head)
+
+	local lift = tonumber(pose.hop) or 0
+	local turn = if pose.spinBody then (t or 0) * 6 else 0
+	joints.root.C0 = ROOT_C0 * CFrame.new(0, lift, 0) * CFrame.Angles(0, turn, 0)
 
 	return pose
 end
@@ -396,11 +502,12 @@ function Rig.setProp(rig, spec)
 	part.CanTouch = false
 	part.CanQuery = false
 	part.Massless = true
-	part.CFrame = rig.rightArm.CFrame * spec.offset
+	part.CFrame = rig.rightArm.CFrame * ARM_CENTRE * spec.offset
 	part.Parent = rig.propFolder
 
+	-- The arm is rigid, so a weld to the hand keeps the prop in the grip.
 	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = rig.rightArm
+	weld.Part0 = rig.rightHand or rig.rightArm
 	weld.Part1 = part
 	weld.Parent = part
 
@@ -410,16 +517,14 @@ end
 -- Blends the whole body toward a colour. alpha 0 restores the palette.
 function Rig.tint(rig, color, alpha)
 	local palette = rig.palette
-	local skin = palette.skin:Lerp(color, alpha)
-	local shirt = palette.shirt:Lerp(color, alpha)
-	local pants = palette.pants:Lerp(color, alpha)
-
-	rig.head.Color = skin
-	rig.leftArm.Color = skin
-	rig.rightArm.Color = skin
-	rig.torso.Color = shirt
-	rig.leftLeg.Color = pants
-	rig.rightLeg.Color = pants
+	local colours = {
+		skin = palette.skin:Lerp(color, alpha),
+		shirt = palette.shirt:Lerp(color, alpha),
+		pants = palette.pants:Lerp(color, alpha),
+	}
+	for _, entry in rig.tintParts do
+		entry.part.Color = colours[entry.key]
+	end
 end
 
 function Rig.setLabel(rig, text)
