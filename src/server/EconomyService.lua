@@ -26,8 +26,16 @@ type Record = {
 	writeBlocked: boolean,
 	dirty: boolean,
 	closing: boolean,
-	grants: { [string]: boolean },
-	grantCount: number,
+}
+
+-- Server-lifetime grant ledger per user. IDs stay until they expire, so a
+-- rejoin on the same server cannot replay a grant while its event can recur.
+type Ledger = {
+	ids: { [string]: number },
+	order: { [number]: string },
+	head: number,
+	tail: number,
+	count: number,
 }
 
 local dependencies: any = nil
@@ -36,6 +44,7 @@ local catalogView: Catalog.View? = nil
 local store: any = nil
 local sessions: { [number]: Record } = {}
 local locks: { [number]: any } = {}
+local grantLedgers: { [number]: Ledger } = {}
 local initialized = false
 local running = false
 
@@ -203,6 +212,39 @@ local function saveRecord(record: Record): boolean
 	return false
 end
 
+local function clockNow(): number
+	if dependencies ~= nil and type(dependencies.clock) == "function" then
+		return dependencies.clock()
+	end
+	return os.clock()
+end
+
+local function ledgerFor(userId: number): Ledger
+	local ledger = grantLedgers[userId]
+	if ledger == nil then
+		ledger = { ids = {}, order = {}, head = 1, tail = 0, count = 0 }
+		grantLedgers[userId] = ledger
+	end
+	return ledger
+end
+
+-- Entries share one retention time, so FIFO order is also expiry order.
+local function pruneLedger(ledger: Ledger, now: number)
+	while ledger.head <= ledger.tail do
+		local id = ledger.order[ledger.head]
+		local expiresAt = ledger.ids[id]
+		if expiresAt ~= nil and expiresAt > now then
+			break
+		end
+		ledger.order[ledger.head] = nil
+		ledger.head += 1
+		if expiresAt ~= nil then
+			ledger.ids[id] = nil
+			ledger.count -= 1
+		end
+	end
+end
+
 local function incomeTick()
 	if config == nil or dependencies == nil then
 		return
@@ -260,7 +302,9 @@ function Service.init(deps: any): boolean
 		return true
 	end
 	dependencies = deps or {}
-	config = Config.resolve(dependencies.config or {}, RunService:IsStudio())
+	local isStudio = if type(dependencies.isStudio) == "function" then dependencies.isStudio() else RunService:IsStudio()
+	local placeId = if type(dependencies.placeId) == "number" then dependencies.placeId else game.PlaceId
+	config = Config.resolve(dependencies.config or {}, isStudio, placeId)
 	catalogView = resolveCatalog()
 
 	local storeOptions = {
@@ -269,6 +313,8 @@ function Service.init(deps: any): boolean
 		retryCount = math.max(config.loadRetryCount, config.saveRetryCount),
 		retryDelay = config.retryDelay,
 		leaseSeconds = config.leaseSeconds,
+		leaseWaitSeconds = config.leaseWaitSeconds,
+		serverId = dependencies.serverId,
 		now = dependencies.now or os.time,
 		dataStore = dependencies.dataStore,
 		defaultProfile = function()
@@ -289,6 +335,7 @@ function Service.init(deps: any): boolean
 	end
 
 	initialized = true
+	print(("[Economy] persistence mode: %s (%s)"):format(config.persistenceMode, config.persistenceReason))
 	if dependencies.autoStart ~= false then
 		Service.start()
 	end
@@ -335,17 +382,39 @@ function Service.load(session: any): (boolean, string?)
 		return false, "UNAVAILABLE"
 	end
 
-	local existing = sessions[session.userId]
-	if existing ~= nil then
-		if existing.session.id == session.id and not existing.closing and not existing.writeBlocked then
-			return true, "OK"
+	-- Serialize a reopen behind the close of an earlier session for this user.
+	local deadline = os.clock() + config.loadLockTimeout
+	while true do
+		local existing = sessions[session.userId]
+		if existing == nil then
+			break
 		end
-		return false, "ALREADY_LOADED"
+		if existing.session.id == session.id then
+			if not existing.closing and not existing.writeBlocked then
+				return true, "OK"
+			end
+			return false, "NOT_READY"
+		end
+		if existing.session.active == true and not existing.closing then
+			-- A live session for this user still owns the profile.
+			return false, "ALREADY_LOADED"
+		end
+		if os.clock() >= deadline then
+			return false, "UNAVAILABLE"
+		end
+		task.wait(0.05)
+		if session.active ~= true then
+			return false, "NOT_READY"
+		end
 	end
 
 	local token = acquireLock(session.userId)
 	if token == nil then
 		return false, "UNAVAILABLE"
+	end
+	if session.active ~= true or sessions[session.userId] ~= nil then
+		releaseLock(session.userId, token)
+		return false, "NOT_READY"
 	end
 
 	local loadOk, profile, code = pcall(store.load, store, session.userId, session.id)
@@ -378,8 +447,6 @@ function Service.load(session: any): (boolean, string?)
 		writeBlocked = false,
 		dirty = false,
 		closing = false,
-		grants = {},
-		grantCount = 0,
 	}
 	releaseLock(session.userId, token)
 	publish(session)
@@ -419,6 +486,14 @@ function Service.close(session: any)
 
 	sessions[session.userId] = nil
 	releaseLock(session.userId, token)
+
+	local ledger = grantLedgers[session.userId]
+	if ledger ~= nil then
+		pruneLedger(ledger, clockNow())
+		if ledger.count == 0 then
+			grantLedgers[session.userId] = nil
+		end
+	end
 end
 
 function Service.getPublic(session: any): any
@@ -552,15 +627,21 @@ function Service.grant(session: any, grantId: string, cash: number, menace: numb
 	if not validGrantAmount(cash) or not validGrantAmount(menace) then
 		return false, "INVALID_REQUEST"
 	end
-	if record.grants[grantId] == true then
+	local now = clockNow()
+	local ledger = ledgerFor(session.userId)
+	pruneLedger(ledger, now)
+	if ledger.ids[grantId] ~= nil then
 		return false, "DUPLICATE"
 	end
-	if record.grantCount >= config.maxGrantIds then
+	if ledger.count >= config.maxGrantIds then
+		-- Refuse rather than forget an ID that could still replay.
 		return false, "RATE_LIMITED"
 	end
 
-	record.grants[grantId] = true
-	record.grantCount += 1
+	ledger.ids[grantId] = now + config.grantRetentionSeconds
+	ledger.tail += 1
+	ledger.order[ledger.tail] = grantId
+	ledger.count += 1
 	record.profile.cash = clamp(record.profile.cash + cash, 0, config.maxCash)
 	record.profile.menace = clamp(record.profile.menace + menace, 0, config.maxMenace)
 	markDirty(record)

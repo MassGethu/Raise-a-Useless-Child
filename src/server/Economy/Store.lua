@@ -11,6 +11,8 @@ export type Options = {
 	retryCount: number,
 	retryDelay: number,
 	leaseSeconds: number,
+	leaseWaitSeconds: number?,
+	serverId: string?,
 	now: (() -> number)?,
 	dataStore: any?,
 	defaultProfile: () -> any,
@@ -43,6 +45,18 @@ function Store.new(options: Options): any
 	self.retryCount = math.max(0, math.floor(options.retryCount))
 	self.retryDelay = math.max(0, options.retryDelay)
 	self.leaseSeconds = math.max(1, options.leaseSeconds)
+	self.leaseWaitSeconds = math.max(0, options.leaseWaitSeconds or 0)
+	-- Identifies this server in the lease, so a rejoin on the same server can
+	-- take over a lease that an earlier, already closed session left behind.
+	self.serverId = options.serverId
+	if type(self.serverId) ~= "string" or self.serverId == "" then
+		local jobId = game.JobId
+		if type(jobId) == "string" and jobId ~= "" then
+			self.serverId = jobId
+		else
+			self.serverId = game:GetService("HttpService"):GenerateGUID(false)
+		end
+	end
 	self.now = options.now or os.time
 	self.defaultProfile = options.defaultProfile
 	self.sanitize = options.sanitize
@@ -109,7 +123,7 @@ function Store:_update(key: string, transform: (any) -> any?): (any?, string?)
 	return nil, tostring(lastError)
 end
 
-function Store:load(userId: number, sessionId: string): (any?, string?)
+function Store:_loadOnce(userId: number, sessionId: string): (any?, string?)
 	if self.mode == "volatile" then
 		local stored = self.volatileData[userId]
 		local profile
@@ -158,7 +172,8 @@ function Store:load(userId: number, sessionId: string): (any?, string?)
 			end
 			candidate = sanitized
 			local lease = stored._lease
-			if activeLease(lease, self.now()) and lease.sessionId ~= sessionId then
+			if activeLease(lease, self.now()) and lease.sessionId ~= sessionId and lease.serverId ~= self.serverId then
+				-- Another server still owns the profile.
 				semanticCode = "PROFILE_IN_USE"
 				return nil
 			end
@@ -167,6 +182,7 @@ function Store:load(userId: number, sessionId: string): (any?, string?)
 		local record = self.serialize(candidate)
 		record._lease = {
 			sessionId = sessionId,
+			serverId = self.serverId,
 			untilTime = self.now() + self.leaseSeconds,
 		}
 		return record
@@ -185,6 +201,23 @@ function Store:load(userId: number, sessionId: string): (any?, string?)
 		return nil, code or "INVALID_DATA"
 	end
 	return profile, nil
+end
+
+-- Loads with a bounded wait while another server still holds the lease, for
+-- example while that server finishes a leave save after a quick server hop.
+function Store:load(userId: number, sessionId: string): (any?, string?)
+	local profile, code = self:_loadOnce(userId, sessionId)
+	if self.mode == "volatile" or code ~= "PROFILE_IN_USE" or self.leaseWaitSeconds <= 0 then
+		return profile, code
+	end
+	local waited = 0
+	local step = math.min(1, self.leaseWaitSeconds)
+	while code == "PROFILE_IN_USE" and waited < self.leaseWaitSeconds do
+		task.wait(step)
+		waited += step
+		profile, code = self:_loadOnce(userId, sessionId)
+	end
+	return profile, code
 end
 
 function Store:save(userId: number, sessionId: string, profile: any): (boolean, string)
@@ -214,6 +247,7 @@ function Store:save(userId: number, sessionId: string, profile: any): (boolean, 
 		local record = self.serialize(profile)
 		record._lease = {
 			sessionId = sessionId,
+			serverId = self.serverId,
 			untilTime = self.now() + self.leaseSeconds,
 		}
 		return record
