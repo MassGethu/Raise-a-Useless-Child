@@ -148,9 +148,14 @@ function Controller:equip(itemId)
 		return false
 	end
 
+	local activity = Activities.forItem(itemId)
+	if not activity then
+		-- Unknown items never replace the equipped item.
+		return false
+	end
+
 	self.activeItemId = itemId
 
-	local activity = Activities.forItem(itemId)
 	if activity and not self.disruption and self.activityId ~= activity.id then
 		-- Switch immediately so a neighbour watching the plot sees the purchase land.
 		self:_beginActivity(activity)
@@ -216,7 +221,9 @@ function Controller:clearDisruption()
 	self.tintAlpha = 0
 	Rig.tint(self.rig, Color3.new(1, 1, 1), 0)
 
-	local resume = self.resumeActivityId and Activities.get(self.resumeActivityId)
+	-- Resume the equipped item first. It may have changed during the disruption.
+	local equipped = self.activeItemId and Activities.forItem(self.activeItemId)
+	local resume = equipped or (self.resumeActivityId and Activities.get(self.resumeActivityId))
 	self.resumeActivityId = nil
 
 	if resume then
@@ -265,20 +272,25 @@ end
 -- Motion
 --------------------------------------------------------------------------
 
+local function boundsHalf(bounds, pad)
+	local size = bounds.Size
+	return math.max(size.X / 2 - pad, 0), math.max(size.Z / 2 - pad, 0)
+end
+
+local function hasBounds(bounds)
+	return bounds ~= nil and bounds.Parent ~= nil
+end
+
+-- Waypoints are chosen in the local space of the plot Bounds part, so a
+-- rotated plot still keeps the child inside its own lot.
 function Controller:_pickWaypoint()
 	local pos = self.spawnPosition
 
-	if self.bounds and self.bounds.Position then
-		local bpos = self.bounds.Position
-		local bsize = self.bounds.Size
-		local pad = self.cfg.wanderPadding
-		local halfX = math.max(bsize.X / 2 - pad, 0)
-		local halfZ = math.max(bsize.Z / 2 - pad, 0)
-		return Vector3.new(
-			bpos.X + self.rng:NextNumber(-halfX, halfX),
-			pos.Y,
-			bpos.Z + self.rng:NextNumber(-halfZ, halfZ)
-		)
+	if hasBounds(self.bounds) then
+		local halfX, halfZ = boundsHalf(self.bounds, self.cfg.wanderPadding)
+		local localPoint = Vector3.new(self.rng:NextNumber(-halfX, halfX), 0, self.rng:NextNumber(-halfZ, halfZ))
+		local world = self.bounds.CFrame:PointToWorldSpace(localPoint)
+		return Vector3.new(world.X, pos.Y, world.Z)
 	end
 
 	local angle = self.rng:NextNumber(0, math.pi * 2)
@@ -288,7 +300,7 @@ end
 
 function Controller:_clampToBounds(position)
 	local bounds = self.bounds
-	if not bounds or not bounds.Position then
+	if not hasBounds(bounds) then
 		local offset = Vector3.new(position.X - self.spawnPosition.X, 0, position.Z - self.spawnPosition.Z)
 		local radius = self.cfg.defaultWanderRadius
 		if offset.Magnitude > radius then
@@ -297,16 +309,25 @@ function Controller:_clampToBounds(position)
 		return Vector3.new(self.spawnPosition.X + offset.X, position.Y, self.spawnPosition.Z + offset.Z)
 	end
 
-	local bpos = bounds.Position
-	local bsize = bounds.Size
-	local pad = self.cfg.wanderPadding
-	local halfX = math.max(bsize.X / 2 - pad, 0)
-	local halfZ = math.max(bsize.Z / 2 - pad, 0)
-	return Vector3.new(
-		math.clamp(position.X, bpos.X - halfX, bpos.X + halfX),
-		position.Y,
-		math.clamp(position.Z, bpos.Z - halfZ, bpos.Z + halfZ)
+	local halfX, halfZ = boundsHalf(bounds, self.cfg.wanderPadding)
+	local localPoint = bounds.CFrame:PointToObjectSpace(position)
+	local clamped = Vector3.new(
+		math.clamp(localPoint.X, -halfX, halfX),
+		localPoint.Y,
+		math.clamp(localPoint.Z, -halfZ, halfZ)
 	)
+	local world = bounds.CFrame:PointToWorldSpace(clamped)
+	return Vector3.new(world.X, position.Y, world.Z)
+end
+
+-- True when `position` is inside the plot Bounds footprint (used by tests).
+function Controller:isInsideBounds(position)
+	if not hasBounds(self.bounds) then
+		return true
+	end
+	local halfX, halfZ = boundsHalf(self.bounds, 0)
+	local localPoint = self.bounds.CFrame:PointToObjectSpace(position)
+	return math.abs(localPoint.X) <= halfX + 0.05 and math.abs(localPoint.Z) <= halfZ + 0.05
 end
 
 function Controller:_updateMotion(dt)
@@ -317,6 +338,8 @@ function Controller:_updateMotion(dt)
 		self.wanderTarget = self:_clampToBounds(self:_pickWaypoint())
 		self.nextWaypointAt = self.clock
 			+ self.rng:NextNumber(self.cfg.waypointHold.min, self.cfg.waypointHold.max)
+		self.bestDistance = nil
+		self.lastProgressAt = self.clock
 	end
 
 	local target = Vector3.new(self.wanderTarget.X, position.Y, self.wanderTarget.Z)
@@ -326,6 +349,19 @@ function Controller:_updateMotion(dt)
 	if distance < 0.35 then
 		self.moving = false
 		self.speed = 0
+		return
+	end
+
+	-- Time out stalled movement: drop the waypoint and pick a new one.
+	if self.bestDistance == nil or distance < self.bestDistance - 0.05 then
+		self.bestDistance = distance
+		self.lastProgressAt = self.clock
+	elseif self.clock - (self.lastProgressAt or self.clock) > self.cfg.stallTimeout then
+		self.wanderTarget = nil
+		self.bestDistance = nil
+		self.moving = false
+		self.speed = 0
+		self.stallCount = (self.stallCount or 0) + 1
 		return
 	end
 
@@ -391,12 +427,9 @@ function Controller:update(dt)
 		end
 	end
 
-	local frame = Rig.setPose(self.rig, pose, elapsed or 0, self.speed)
-
-	if frame and frame.hop then
-		local root = self.rig.root
-		root.CFrame = root.CFrame + Vector3.new(0, frame.hop, 0)
-	end
+	-- Rig.setPose applies hop and spin through the Root joint, so the root
+	-- never accumulates height between ticks.
+	Rig.setPose(self.rig, pose, elapsed or 0, self.speed)
 
 	if flashing then
 		Rig.tint(self.rig, self.tintColor, self.tintAlpha)

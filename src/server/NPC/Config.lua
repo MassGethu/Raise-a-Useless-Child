@@ -38,6 +38,7 @@ Config.DEFAULTS = {
 	waypointHold = { min = 1.0, max = 2.5 },
 	defaultWanderRadius = 4, -- used when the plot supplies no Bounds part
 	groundOffset = 3, -- root height above the ChildSpawn marker
+	stallTimeout = 2, -- seconds without progress before a waypoint is dropped
 
 	-- Effects
 	maxDisruption = 8, -- seconds, contract ceiling
