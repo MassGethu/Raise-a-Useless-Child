@@ -6,6 +6,11 @@ local OutcomeResolver = require(script.Parent.OutcomeResolver)
 local Runtime = {}
 Runtime.__index = Runtime
 
+-- A transient Economy failure keeps the event announced and is retried on the
+-- next scan. After this many failed scans the event resolves without a reward
+-- so the competition cycle can never stall.
+local MAX_COMPETITION_GRANT_ATTEMPTS = 5
+
 local function isFiniteNumber(value)
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
@@ -485,23 +490,35 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 	if not self:_validateBenefitProfile(targetSession, action) then
 		return false, "UNAVAILABLE"
 	end
+	-- The target child must have a live NPC controller before anything commits;
+	-- getChild alone can return a model that NPCService has already detached.
+	if self._deps.npc.getState(targetSession) == nil then
+		return false, "INVALID_TARGET"
+	end
 
 	local forcedOutcome = self._tuning.testOverrides and self._tuning.testOverrides.forceOutcome or nil
-		local outcome, outcomeError = OutcomeResolver.resolve(self._tuning.outcomeWeights, self._randomUnit, forcedOutcome)
-		if outcome == nil then
-			warnMessage("outcome resolution failed: " .. tostring(outcomeError))
+	local outcome, outcomeError = OutcomeResolver.resolve(self._tuning.outcomeWeights, self._randomUnit, forcedOutcome)
+	if outcome == nil then
+		warnMessage("outcome resolution failed: " .. tostring(outcomeError))
+		return false, "UNAVAILABLE"
+	end
+
+	if outcome == "disruption" then
+		-- Apply the reversible NPC effect first. If NPCService refuses it, nothing
+		-- has been spent. If the charge then fails to commit, the effect is rolled
+		-- back so a rejection never leaves a free disruption behind.
+		local applied = self._deps.npc.applyDisruption(targetSession, action.effectId, action.disruptionSeconds)
+		if applied ~= true then
 			return false, "UNAVAILABLE"
 		end
-
-		if outcome == "disruption" then
-			local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
-			if not consumed then
-				return false, consumeCode or "NO_CHARGE"
-			end
-			-- Accepted attempts start both cooldowns only after their charge commits.
-			attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
-			targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
-			self._deps.npc.applyDisruption(targetSession, action.effectId, action.disruptionSeconds)
+		local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
+		if not consumed then
+			self._deps.npc.clearDisruption(targetSession)
+			return false, consumeCode or "NO_CHARGE"
+		end
+		-- Accepted attempts start both cooldowns only after their charge commits.
+		attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
+		targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
 		local grantId = self:_newGrantId("sabotage", session)
 		local rewarded, grantCode = self._deps.economy.grant(session, grantId, 0, self._tuning.disruptiveMenaceReward)
 		if rewarded then
@@ -511,25 +528,27 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 			warnMessage("Menace grant failed: " .. tostring(grantCode))
 		end
 		self:_publish(targetSession)
-		else
-			local benefit = action.benefits[outcome == "minor_benefit" and "minor" or "major"]
-			-- Apply the permanent benefit first. Economy.increaseBaseStat is a
-			-- non-yielding, validated mutation; if it cannot commit, return before
-			-- consuming the charge or starting either cooldown. This makes failed
-			-- backfires a true no-op rather than a partial penalty.
-			local newBaseValue = self._deps.economy.increaseBaseStat(targetSession, benefit.statKey, benefit.delta)
-			if not isFiniteNumber(newBaseValue) then
-				warnMessage("Economy did not return a new base stat value for " .. benefit.statKey)
-				return false, "UNAVAILABLE"
-			end
-			local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
-			if not consumed then
-				warnMessage("Backfire charge commit failed after benefit validation: " .. tostring(consumeCode))
-				return false, consumeCode or "NO_CHARGE"
-			end
-			attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
-			targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
-			self._deps.npc.applyBenefit(targetSession, benefit.benefitId, benefit.statKey, newBaseValue)
+	else
+		local benefit = action.benefits[outcome == "minor_benefit" and "minor" or "major"]
+		-- Apply the permanent benefit first. Economy.increaseBaseStat is a
+		-- non-yielding, validated mutation; if it cannot commit, return before
+		-- consuming the charge or starting either cooldown. This makes failed
+		-- backfires a true no-op rather than a partial penalty.
+		local newBaseValue = self._deps.economy.increaseBaseStat(targetSession, benefit.statKey, benefit.delta)
+		if not isFiniteNumber(newBaseValue) then
+			warnMessage("Economy did not return a new base stat value for " .. benefit.statKey)
+			return false, "UNAVAILABLE"
+		end
+		local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
+		if not consumed then
+			warnMessage("Backfire charge commit failed after benefit validation: " .. tostring(consumeCode))
+			return false, consumeCode or "NO_CHARGE"
+		end
+		attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
+		targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
+		if self._deps.npc.applyBenefit(targetSession, benefit.benefitId, benefit.statKey, newBaseValue) ~= true then
+			warnMessage("NPC benefit presentation failed for " .. tostring(benefit.benefitId))
+		end
 		self:_publish(targetSession)
 	end
 
@@ -651,8 +670,14 @@ function Runtime:_resolveCompetition(event)
 	end
 
 	-- Capture the entrant once, then keep retrying only the pending grant. This
-	-- prevents a disconnect or stat mutation during a transient Economy failure
-	-- from changing the deterministic winner or grant ID.
+	-- prevents a stat mutation during a transient Economy failure from changing
+	-- the deterministic winner or grant ID. If the captured winner leaves before
+	-- the grant commits, the winner is recaptured from the remaining entrants.
+	if event.winnerCaptured and event.winner ~= nil and not self:_isActiveReadySession(event.winner) then
+		event.winnerCaptured = false
+		event.winner = nil
+		event.winnerName = nil
+	end
 	if not event.winnerCaptured then
 		local winner = nil
 		local winningScore = -math.huge
@@ -688,26 +713,33 @@ function Runtime:_resolveCompetition(event)
 			definition.menaceReward
 		)
 		if not granted and grantCode ~= "DUPLICATE" then
+			event.grantFailures = (event.grantFailures or 0) + 1
 			warnMessage("Competition reward failed for " .. event.eventId .. ": " .. tostring(grantCode))
-			-- Keep the event announced and retry on the next scan. No resolved
-			-- notice or state is published until the reward is committed.
-			return false
+			if event.grantFailures < MAX_COMPETITION_GRANT_ATTEMPTS then
+				-- Keep the event announced and retry on the next scan. No resolved
+				-- notice or state is published until the reward is committed.
+				return false
+			end
+			warnMessage("Competition " .. event.eventId .. " resolved without a reward after repeated failures")
+			winner = nil
+			winnerName = nil
+		else
+			event.grantAttempted = true
 		end
-		event.grantAttempted = true
 	end
 
 	event.phase = "resolved"
 	self._competitionState = {
 		eventId = event.eventId,
 		typeId = event.typeId,
-			phase = "resolved",
-			endsAt = nil,
-			winnerUserId = winner and winner.userId or nil,
-		}
-		-- Keep the winner visible briefly, then explicitly return to idle. The
-		-- existing announcement duration is used as the display window so this
-		-- remains compatible with the frozen multiplayer config shape.
-		event.resolvedUntil = self._clock() + self._tuning.competitionAnnouncementSeconds
+		phase = "resolved",
+		endsAt = nil,
+		winnerUserId = winner and winner.userId or nil,
+	}
+	-- Keep the winner visible briefly, then explicitly return to idle. The
+	-- existing announcement duration is used as the display window so this
+	-- remains compatible with the frozen multiplayer config shape.
+	event.resolvedUntil = self._clock() + self._tuning.competitionAnnouncementSeconds
 
 	for _, session in ipairs(self:_readySessions()) do
 		if session.active == true and session.ready == true then
