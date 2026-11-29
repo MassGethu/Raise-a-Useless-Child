@@ -18,6 +18,9 @@ Config.ToastSeconds = 2.8
 Config.NoticeSeconds = 7
 Config.NoticeWideSeconds = 9
 Config.MaxFeedNotices = 4
+-- First-minute guidance IDs mirror the frozen shared catalog.
+Config.FirstPurchaseId = "textbook"
+Config.StarterSabotageId = "suspicious_candy"
 
 -- contract: attack range and attacker cooldown from the frozen tunables
 Config.AttackRange = 12
