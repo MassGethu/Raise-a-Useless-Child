@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Util = require(script.Parent.Util)
 local Theme = require(script.Parent.Theme)
 local Format = require(script.Parent.Format)
+local Config = require(script.Parent.Config)
 
 local Hud = {}
 Hud.__index = Hud
@@ -93,6 +94,32 @@ function Hud.new(parent: Instance, store: any): any
 		Parent = activity,
 	})
 
+	self.firstMinute = Util.panel({
+		Name = "FirstMinuteGuide",
+		Size = UDim2.fromOffset(460, 96),
+		Position = UDim2.fromOffset(24, 92),
+		BackgroundColor3 = Theme.Colors.raised,
+		Parent = self.root,
+	})
+	self.guideTitle = Util.label({
+		Text = "START HERE",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.accent,
+		Position = UDim2.fromOffset(16, 10),
+		Size = UDim2.fromOffset(428, 20),
+		Parent = self.firstMinute,
+	})
+	self.guideText = Util.label({
+		Text = "Open SHOP: buy the affordable Textbook.",
+		Font = Theme.Fonts.body,
+		TextSize = Theme.Text.body,
+		TextWrapped = true,
+		Position = UDim2.fromOffset(16, 32),
+		Size = UDim2.fromOffset(428, 52),
+		Parent = self.firstMinute,
+	})
+
 	self.protection = Util.panel({
 		Size = UDim2.fromOffset(280, 80),
 		AnchorPoint = Vector2.new(1, 0),
@@ -148,6 +175,33 @@ function Hud.new(parent: Instance, store: any): any
 	return self
 end
 
+function Hud:setPortrait(portrait: boolean)
+	local cashPanel = self.cashValue.Parent
+	local menacePanel = self.menaceValue.Parent
+	local activityPanel = self.activityValue.Parent
+		if portrait then
+			self.root.Position = UDim2.fromOffset(0, 18)
+		cashPanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Position = UDim2.fromOffset(300, 0)
+			activityPanel.Size = UDim2.fromOffset(300, 80)
+			self.firstMinute.Size = UDim2.fromOffset(460, 104)
+			self.firstMinute.Position = UDim2.fromOffset(18, 92)
+			self.guideText.Size = UDim2.fromOffset(428, 60)
+			self.protection.Position = UDim2.new(1, -18, 0, 88)
+		else
+		self.root.Position = UDim2.fromOffset(0, 44)
+		cashPanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Position = UDim2.fromOffset(268, 0)
+			activityPanel.Size = UDim2.fromOffset(340, 80)
+			self.firstMinute.Size = UDim2.fromOffset(460, 96)
+			self.firstMinute.Position = UDim2.fromOffset(24, 92)
+			self.guideText.Size = UDim2.fromOffset(428, 52)
+			self.protection.Position = UDim2.new(1, -24, 0, 0)
+	end
+end
+
 function Hud:pulse(scale: UIScale)
 	scale.Scale = 1.18
 	Util.tween(scale, 0.25, { Scale = 1 })
@@ -174,20 +228,40 @@ function Hud:render(state: any)
 		self.activityValue.TextColor3 = Theme.Colors.text
 		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
 	end
-	self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
-	self:renderClock(state)
+		self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
+		local starterCharges = state.sabotageCharges[Config.StarterSabotageId] or 0
+		local paidCharges = 0
+		for id, count in state.sabotageCharges do
+			if id ~= Config.StarterSabotageId then
+				paidCharges += count
+			end
+		end
+		if not state.ready then
+			self.guideText.Text = "Your house is loading. Your first purchase and free trick will appear here."
+		elseif not state.ownedItems[Config.FirstPurchaseId] then
+			self.guideTitle.Text = "START HERE  ·  FIRST PURCHASE"
+			self.guideText.Text = "Open SHOP and buy the affordable Textbook. Then tap SABOTAGE for the free starter trick."
+		else
+			self.guideTitle.Text = "NEXT MOVE  ·  FREE STARTER TRICK"
+			self.guideText.Text = "Tap SABOTAGE, select a neighbour, and use Suspicious Candy. Free attempts: ready. Paid charges: " .. tostring(paidCharges) .. "."
+		end
+		self.guideText.Text = self.guideText.Text .. "  Starter: " .. (starterCharges > 0 and "READY" or "FREE")
+		self:renderClock(state)
 end
 
 function Hud:renderClock(state: any)
 	local now = Workspace:GetServerTimeNow()
-	local protection = state.protection
-	local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
-	if remaining > 0 then
-		self.protection.Visible = true
-		local kind = protection.kind and Format.title(protection.kind) or "Protected"
+		local protection = state.protection
+		local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
+		if remaining > 0 then
+			self.protection.Visible = true
+			self.protectionValue.TextColor3 = Theme.Colors.accent
+			local kind = protection.kind and Format.title(protection.kind) or "Protected"
 		self.protectionValue.Text = kind .. " · " .. Format.time(remaining)
-	else
-		self.protection.Visible = false
+		else
+			self.protection.Visible = true
+			self.protectionValue.Text = "No protection"
+			self.protectionValue.TextColor3 = Theme.Colors.warn
 	end
 
 	local competition = state.competition or { phase = "idle" }

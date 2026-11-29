@@ -45,11 +45,37 @@ local canvas = Util.create("Frame", {
 local canvasScale = Instance.new("UIScale")
 canvasScale.Parent = canvas
 
+local notices
+local hud
+local controls
+local shop
+local targeting
+
+local function isPortrait(viewport: Vector2): boolean
+	return viewport.X < viewport.Y or viewport.X < 700
+end
+
 local function resize()
 	local camera = workspace.CurrentCamera
 	local viewport = camera and camera.ViewportSize or Vector2.new(Config.DesignWidth, Config.DesignHeight)
 	local factor = math.min(viewport.X / Config.DesignWidth, viewport.Y / Config.DesignHeight)
 	canvasScale.Scale = math.clamp(factor, Config.ScaleMin, Config.ScaleMax)
+	local portrait = isPortrait(viewport)
+	if controls then
+		controls:setPortrait(portrait)
+	end
+	if shop then
+		shop:setPortrait(portrait)
+	end
+	if targeting then
+		targeting:setPortrait(portrait)
+	end
+	if hud then
+		hud:setPortrait(portrait)
+	end
+	if notices then
+		notices:setPortrait(portrait)
+	end
 end
 
 resize()
@@ -69,17 +95,16 @@ local store = StateStore.new()
 local net = Net.new(store)
 
 -- Created in draw order: panels first, then HUD, then notices and controls.
-local notices
-local shop = Shop.new(canvas, store, net, function(message, tone)
+shop = Shop.new(canvas, store, net, function(message, tone)
 	notices:toast(message, tone)
 end)
-local targeting = Targeting.new(canvas, store, net, function(message, tone)
+targeting = Targeting.new(canvas, store, net, function(message, tone)
 	notices:toast(message, tone)
 end)
-local hud = Hud.new(canvas, store)
-hud.root.Position = UDim2.fromOffset(0, Config.TopBarClearance)
+hud = Hud.new(canvas, store)
 notices = Notices.new(canvas, net, player.UserId)
-local controls = Controls.new(canvas, shop, targeting)
+controls = Controls.new(canvas, shop, targeting)
+resize()
 
 task.spawn(function()
 	net:start()
@@ -94,12 +119,26 @@ task.spawn(function()
 	notices:setCatalog(catalog)
 end)
 
--- Fixture mode only: press T to preview the victim alert.
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or not net.fixture then
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.T and net.fixtureSim then
-		net.fixtureSim:simulateIncoming()
-	end
-end)
+	-- Fixture mode only: preview feedback states without a live server.
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or not net.fixture then
+			return
+		end
+		if not net.fixtureSim then
+			return
+		elseif input.KeyCode == Enum.KeyCode.T then
+			net.fixtureSim:simulateIncoming()
+			elseif input.KeyCode == Enum.KeyCode.P then
+				net:request("BuyItem", { itemId = Config.FirstPurchaseId })
+		elseif input.KeyCode == Enum.KeyCode.D then
+			net.fixtureSim:simulateOutcome("disruption")
+		elseif input.KeyCode == Enum.KeyCode.B then
+			net.fixtureSim:simulateOutcome("minor_benefit")
+		elseif input.KeyCode == Enum.KeyCode.M then
+			net.fixtureSim:simulateOutcome("major_benefit")
+		elseif input.KeyCode == Enum.KeyCode.C then
+			net.fixtureSim:simulateCompetition("announced")
+		elseif input.KeyCode == Enum.KeyCode.R then
+			net.fixtureSim:simulateCompetition("resolved")
+		end
+	end)

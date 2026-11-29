@@ -33,7 +33,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 	})
 
 	self.shopButton = Util.button({
-		Text = "SHOP",
+		Text = "SHOP  ·  BUY FIRST",
 		Size = UDim2.fromOffset(260, 88),
 		LayoutOrder = 1,
 		Font = Theme.Fonts.title,
@@ -43,7 +43,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		Parent = self.bar,
 	})
 	self.targetButton = Util.button({
-		Text = "SABOTAGE",
+		Text = "SABOTAGE  ·  FREE START",
 		Size = UDim2.fromOffset(300, 88),
 		LayoutOrder = 2,
 		Font = Theme.Fonts.title,
@@ -89,6 +89,25 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		end
 	end)
 	return self
+end
+
+function Controls:setPortrait(portrait: boolean)
+	local layout = self.bar:FindFirstChildOfClass("UIListLayout")
+	if portrait then
+		self.bar.Position = UDim2.new(0.5, 0, 1, -18)
+		self.shopButton.Size = UDim2.fromOffset(420, 150)
+		self.targetButton.Size = UDim2.fromOffset(500, 150)
+		if layout then
+			layout.Padding = UDim.new(0, 12)
+		end
+	else
+		self.bar.Position = UDim2.new(0.5, 0, 1, -26)
+		self.shopButton.Size = UDim2.fromOffset(260, 88)
+		self.targetButton.Size = UDim2.fromOffset(300, 88)
+		if layout then
+			layout.Padding = UDim.new(0, 18)
+		end
+	end
 end
 
 function Controls:toggleShop()

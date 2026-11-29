@@ -7,7 +7,8 @@ local Config = {}
 
 Config.DesignWidth = 1280
 Config.DesignHeight = 720
-Config.ScaleMin = 0.55
+-- A 393px viewport cannot fit the 1280px design at the desktop floor.
+Config.ScaleMin = 0.28
 Config.ScaleMax = 1.6
 Config.TopBarClearance = 44
 Config.UiRefreshHz = 6
@@ -17,6 +18,9 @@ Config.ToastSeconds = 2.8
 Config.NoticeSeconds = 7
 Config.NoticeWideSeconds = 9
 Config.MaxFeedNotices = 4
+-- First-minute guidance IDs mirror the frozen shared catalog.
+Config.FirstPurchaseId = "textbook"
+Config.StarterSabotageId = "suspicious_candy"
 
 -- contract: attack range and attacker cooldown from the frozen tunables
 Config.AttackRange = 12

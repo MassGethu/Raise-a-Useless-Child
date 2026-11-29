@@ -190,6 +190,21 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 	return self
 end
 
+function Shop:setPortrait(portrait: boolean)
+	if portrait then
+		-- Keep the modal inside the scaled canvas and leave a usable touch margin.
+		self.panel.Size = UDim2.fromOffset(1160, 660)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	else
+		self.panel.Size = UDim2.fromOffset(960, 620)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	end
+end
+
 function Shop:setCatalog(catalog: any)
 	self.catalog = catalog
 	self:setTab(self.tab)
@@ -261,16 +276,26 @@ function Shop:rebuild()
 			Size = UDim2.fromOffset(260, 52),
 			Parent = card,
 		})
-		local status = Util.label({
-			Text = "",
-			Font = Theme.Fonts.body,
-			TextSize = Theme.Text.small,
-			TextColor3 = Theme.Colors.dim,
-			Position = UDim2.fromOffset(14, 94),
-			Size = UDim2.fromOffset(260, 20),
-			Parent = card,
-		})
-		local button = Util.button({
+			local status = Util.label({
+				Text = "",
+				Font = Theme.Fonts.body,
+				TextSize = Theme.Text.small,
+				TextColor3 = Theme.Colors.dim,
+				Position = UDim2.fromOffset(14, 94),
+				Size = UDim2.fromOffset(260, 20),
+				Parent = card,
+			})
+			local firstBadge = Util.label({
+				Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
+				Font = Theme.Fonts.header,
+				TextSize = 11,
+				TextColor3 = Theme.Colors.cash,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Position = UDim2.fromOffset(140, 10),
+				Size = UDim2.fromOffset(134, 18),
+				Parent = card,
+			})
+			local button = Util.button({
 			Text = "Buy",
 			Size = UDim2.fromOffset(260, 56),
 			Position = UDim2.fromOffset(14, 120),
@@ -279,11 +304,12 @@ function Shop:rebuild()
 			TextColor3 = Theme.Colors.bg,
 			Parent = card,
 		})
-		local record = {
-			entry = entry,
-			button = button,
-			status = status,
-		}
+			local record = {
+				entry = entry,
+				button = button,
+				status = status,
+				firstBadge = firstBadge,
+			}
 		button.Activated:Connect(function()
 			self:buy(record)
 		end)
@@ -321,9 +347,10 @@ function Shop:refresh()
 		local enabled = state.ready == true and not pending
 		local buttonText = "Buy"
 		local statusText = Format.cost(entry)
-		local statusColor = Theme.Colors.dim
-		local buttonColor = Theme.Colors.accent
-		local buttonTextColor = Theme.Colors.bg
+			local statusColor = Theme.Colors.dim
+			local buttonColor = Theme.Colors.accent
+			local buttonTextColor = Theme.Colors.bg
+			local cardStroke = button.Parent:FindFirstChildOfClass("UIStroke")
 
 		if not state.ready then
 			statusText = "Connecting..."
@@ -338,24 +365,27 @@ function Shop:refresh()
 		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
 			statusText = "Starter trick. Always free."
 			statusColor = Theme.Colors.warn
-			buttonText = "No purchase needed"
-			enabled = false
-			buttonColor = Theme.Colors.raised
-			buttonTextColor = Theme.Colors.dim
-		else
+				buttonText = "No purchase needed"
+				 enabled = false
+				buttonColor = Theme.Colors.raised
+				buttonTextColor = Theme.Colors.dim
+			else
 			local charges = self.store:charges(id)
 			if entry.kind == "sabotage" then
 				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
 			end
 			local affordable, shortfall = self:isAffordable(entry, state)
-			if not affordable then
-				enabled = false
-				statusText = shortfall
-				statusColor = Theme.Colors.warn
-				buttonText = "Need more"
-				buttonColor = Theme.Colors.raised
-				buttonTextColor = Theme.Colors.dim
-			end
+				if not affordable then
+					enabled = false
+					statusText = shortfall
+					statusColor = Theme.Colors.warn
+					buttonText = "Need more"
+					buttonColor = Theme.Colors.raised
+					buttonTextColor = Theme.Colors.dim
+				elseif entry.id == "textbook" then
+					statusText = Format.cost(entry) .. "  ·  Best first buy"
+					buttonText = "BUY FIRST ITEM"
+				end
 		end
 		if pending then
 			buttonText = "Sending..."
@@ -367,9 +397,17 @@ function Shop:refresh()
 		button.BackgroundColor3 = buttonColor
 		button.TextColor3 = buttonTextColor
 		button.BackgroundTransparency = enabled and 0 or 0.25
-		status.Text = statusText
-		status.TextColor3 = statusColor
-	end
+			status.Text = statusText
+			status.TextColor3 = statusColor
+			local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
+			if record.firstBadge then
+				record.firstBadge.Visible = firstPurchase
+			end
+			if cardStroke then
+				cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
+				cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
+			end
+		end
 end
 
 function Shop:buy(record: any)

@@ -153,6 +153,22 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 	return self
 end
 
+function Targeting:setPortrait(portrait: boolean)
+	if portrait then
+		self.panel.Size = UDim2.fromOffset(620, 660)
+		self.panel.Position = UDim2.new(1, -18, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(580, 228)
+		self.itemScroll.Size = UDim2.fromOffset(580, 136)
+		self.confirm.Size = UDim2.fromOffset(580, 72)
+	else
+		self.panel.Size = UDim2.fromOffset(480, 600)
+		self.panel.Position = UDim2.new(1, -24, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(440, 228)
+		self.itemScroll.Size = UDim2.fromOffset(440, 136)
+		self.confirm.Size = UDim2.fromOffset(440, 72)
+	end
+end
+
 function Targeting:setCatalog(catalog: any)
 	self.catalog = catalog
 	self:buildChips()
@@ -286,6 +302,12 @@ function Targeting:refreshConfirm()
 	local remaining = math.max(0, self.cooldownUntil - now)
 	local targetName = self:selectedTargetName()
 	local itemLabel = self:selectedItemLabel()
+	local paidCharges = 0
+	for id, count in self.store:get().sabotageCharges do
+		if id ~= Config.StarterSabotageId then
+			paidCharges += count
+		end
+	end
 	local enabled = false
 	if remaining > 0 then
 		self.confirm.Text = "Ready in " .. Format.time(remaining)
@@ -298,6 +320,15 @@ function Targeting:refreshConfirm()
 	else
 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
 		enabled = true
+	end
+	if remaining <= 0 and self.store:isReady() then
+		if not targetName then
+			self:setStatus("Pick a neighbour. Starter trick: FREE and ready.", "info")
+		elseif not self.selectedItemId then
+			self:setStatus(targetName .. " selected. Choose a trick; paid charges: " .. tostring(paidCharges) .. ".", "info")
+		elseif self.selectedItemId == Config.StarterSabotageId then
+			self:setStatus(targetName .. " selected. Free starter trick ready.", "good")
+		end
 	end
 	if self.net:isPending("Sabotage", { itemId = self.selectedItemId, targetUserId = self.selectedUserId }) then
 		self.confirm.Text = "Sending..."
