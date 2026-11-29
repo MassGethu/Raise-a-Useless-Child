@@ -33,7 +33,7 @@ local function makePill(parent: Instance, x: number, color: Color3, caption: str
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.dim,
 		Position = UDim2.fromOffset(32, 8),
-		Size = UDim2.fromOffset(width - 44, 20),
+		Size = UDim2.new(1, -44, 0, 20),
 		Parent = frame,
 	})
 	local value = Util.label({
@@ -42,7 +42,7 @@ local function makePill(parent: Instance, x: number, color: Color3, caption: str
 		TextSize = Theme.Text.number,
 		TextColor3 = Theme.Colors.text,
 		Position = UDim2.fromOffset(32, 26),
-		Size = UDim2.fromOffset(width - 44, 46),
+		Size = UDim2.new(1, -44, 0, 46),
 		Parent = frame,
 	})
 	local scale = Util.create("UIScale", { Scale = 1, Parent = value })
@@ -59,8 +59,8 @@ function Hud.new(parent: Instance, store: any): any
 		ZIndex = 2,
 		Parent = parent,
 	})
-	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
-	self.menaceValue, self.menaceScale = makePill(self.root, 268, Theme.Colors.menace, "MENACE", 232)
+	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 208)
+	self.menaceValue, self.menaceScale = makePill(self.root, 248, Theme.Colors.menace, "MENACE", 208)
 
 	local activity = Util.panel({
 		Size = UDim2.fromOffset(340, 80),
@@ -74,7 +74,7 @@ function Hud.new(parent: Instance, store: any): any
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.dim,
 		Position = UDim2.fromOffset(16, 8),
-		Size = UDim2.fromOffset(308, 20),
+		Size = UDim2.new(1, -32, 0, 20),
 		Parent = activity,
 	})
 	self.activityValue = Util.label({
@@ -82,7 +82,7 @@ function Hud.new(parent: Instance, store: any): any
 		Font = Theme.Fonts.header,
 		TextSize = Theme.Text.header,
 		Position = UDim2.fromOffset(16, 28),
-		Size = UDim2.fromOffset(308, 28),
+		Size = UDim2.new(1, -32, 0, 28),
 		Parent = activity,
 	})
 	self.itemValue = Util.label({
@@ -91,7 +91,7 @@ function Hud.new(parent: Instance, store: any): any
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.dim,
 		Position = UDim2.fromOffset(16, 54),
-		Size = UDim2.fromOffset(308, 18),
+		Size = UDim2.new(1, -32, 0, 18),
 		Parent = activity,
 	})
 
@@ -182,19 +182,19 @@ function Hud:setPortrait(portrait: boolean)
 	local activityPanel = self.activityValue.Parent
 		if portrait then
 			self.root.Position = UDim2.fromOffset(0, 18)
-		cashPanel.Size = UDim2.fromOffset(260, 80)
-		menacePanel.Size = UDim2.fromOffset(260, 80)
-		menacePanel.Position = UDim2.fromOffset(300, 0)
-			activityPanel.Size = UDim2.fromOffset(300, 80)
+		cashPanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Position = UDim2.fromOffset(268, 0)
+			activityPanel.Size = UDim2.fromOffset(260, 80)
 			self.firstMinute.Size = UDim2.fromOffset(460, 104)
 			self.firstMinute.Position = UDim2.fromOffset(18, 92)
 			self.guideText.Size = UDim2.fromOffset(428, 60)
 			self.protection.Position = UDim2.new(1, -18, 0, 88)
 		else
 		self.root.Position = UDim2.fromOffset(0, 44)
-		cashPanel.Size = UDim2.fromOffset(232, 80)
-		menacePanel.Size = UDim2.fromOffset(232, 80)
-		menacePanel.Position = UDim2.fromOffset(268, 0)
+		cashPanel.Size = UDim2.fromOffset(208, 80)
+		menacePanel.Size = UDim2.fromOffset(208, 80)
+		menacePanel.Position = UDim2.fromOffset(248, 0)
 			activityPanel.Size = UDim2.fromOffset(340, 80)
 			self.firstMinute.Size = UDim2.fromOffset(460, 96)
 			self.firstMinute.Position = UDim2.fromOffset(24, 92)
