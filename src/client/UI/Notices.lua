@@ -25,6 +25,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	self.userId = userId
 	self.catalog = nil
 	self.cards = {}
+	self.recentNoticeKeys = {}
 
 	self.feed = Util.create("Frame", {
 		Name = "NoticeFeed",
@@ -96,6 +97,24 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	return self
 end
 
+function Notices:setPortrait(portrait: boolean)
+	if portrait then
+		self.feed.Position = UDim2.new(1, -14, 0, 112)
+		self.feed.Size = UDim2.fromOffset(420, 0)
+		self.alertFrame.Size = UDim2.fromOffset(980, 116)
+		self.alertText.Size = UDim2.fromOffset(932, 116)
+		self.toastFrame.Size = UDim2.fromOffset(980, 72)
+		self.toastText.Size = UDim2.fromOffset(948, 72)
+	else
+		self.feed.Position = UDim2.new(1, -24, 0, 96)
+		self.feed.Size = UDim2.fromOffset(360, 0)
+		self.alertFrame.Size = UDim2.fromOffset(640, 96)
+		self.alertText.Size = UDim2.fromOffset(592, 96)
+		self.toastFrame.Size = UDim2.fromOffset(620, 58)
+		self.toastText.Size = UDim2.fromOffset(588, 58)
+	end
+end
+
 -- Hides the feed and toast while a full panel is open.
 function Notices:setAmbient(visible: boolean)
 	self.feed.Visible = visible
@@ -125,6 +144,23 @@ function Notices:labelFor(id: string?): string
 		return self.catalog.byId[id].label
 	end
 	return Format.title(id)
+end
+
+function Notices:noticeKey(notice: any): string?
+	if type(notice) ~= "table" or type(notice.kind) ~= "string" then
+		return nil
+	end
+	-- Server retries can deliver an identical Notice more than once. Include all
+	-- contracted identity fields, while allowing distinct outcomes in one event.
+	return table.concat({
+		notice.kind,
+		tostring(notice.eventId or ""),
+		tostring(notice.attackerUserId or ""),
+		tostring(notice.targetUserId or ""),
+		tostring(notice.itemId or ""),
+		tostring(notice.outcome or ""),
+		tostring(notice.winnerUserId or ""),
+	}, "|")
 end
 
 function Notices:toast(message: string, tone: string?)
@@ -225,6 +261,28 @@ function Notices:alert(message: string, tone: string?)
 end
 
 function Notices:handleNotice(notice: any)
+	local key = self:noticeKey(notice)
+	if not key then
+		return
+	end
+	local now = os.clock()
+	local previous = self.recentNoticeKeys[key]
+	if previous and now - previous < 3 then
+		return
+	end
+	self.recentNoticeKeys[key] = now
+	-- Keep this bounded even if a noisy server sends many unique notices.
+	local recentCount = 0
+	for seenKey, seenAt in self.recentNoticeKeys do
+		if now - seenAt > 30 then
+			self.recentNoticeKeys[seenKey] = nil
+		else
+			recentCount += 1
+		end
+	end
+	if recentCount > 64 then
+		self.recentNoticeKeys[key] = nil
+	end
 	local text, tone = Format.noticeText(notice, self.userId, function(userId)
 		return self:resolveName(userId)
 	end, function(id)
