@@ -144,13 +144,13 @@ end
 
 function Runtime:_isActiveReadySession(session)
 	if type(session) ~= "table"
-			or type(session.id) ~= "string"
-			or session.id == ""
-			or not isFiniteNumber(session.userId)
-			or session.userId % 1 ~= 0
-			or session.player == nil
-			or session.active ~= true
-			or session.ready ~= true then
+		or type(session.id) ~= "string"
+		or session.id == ""
+		or not isFiniteNumber(session.userId)
+		or session.userId % 1 ~= 0
+		or session.player == nil
+		or session.active ~= true
+		or session.ready ~= true then
 		return false
 	end
 
@@ -271,6 +271,7 @@ function Runtime:_syncReadySessions()
 	for _, session in ipairs(sessions) do
 		if type(session) == "table"
 			and type(session.id) == "string"
+			and session.id ~= ""
 			and isFiniteNumber(session.userId)
 			and session.userId % 1 == 0
 			and session.player ~= nil
