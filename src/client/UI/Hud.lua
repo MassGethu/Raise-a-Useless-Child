@@ -1,0 +1,223 @@
+--!strict
+-- Top bar: Cash, Menace, current child activity, protection and the
+-- competition banner. All values come from the server snapshot.
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Util = require(script.Parent.Util)
+local Theme = require(script.Parent.Theme)
+local Format = require(script.Parent.Format)
+
+local Hud = {}
+Hud.__index = Hud
+
+local function makePill(parent: Instance, x: number, color: Color3, caption: string, width: number)
+	local frame = Util.panel({
+		Size = UDim2.fromOffset(width, 80),
+		Position = UDim2.fromOffset(x, 0),
+		Parent = parent,
+	})
+	local accent = Util.create("Frame", {
+		Size = UDim2.fromOffset(6, 44),
+		Position = UDim2.fromOffset(14, 18),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		Parent = frame,
+	})
+	local accentCorner = Util.corner(3)
+	accentCorner.Parent = accent
+	Util.label({
+		Text = caption,
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.dim,
+		Position = UDim2.fromOffset(32, 8),
+		Size = UDim2.fromOffset(width - 44, 20),
+		Parent = frame,
+	})
+	local value = Util.label({
+		Text = "0",
+		Font = Theme.Fonts.title,
+		TextSize = Theme.Text.number,
+		TextColor3 = Theme.Colors.text,
+		Position = UDim2.fromOffset(32, 26),
+		Size = UDim2.fromOffset(width - 44, 46),
+		Parent = frame,
+	})
+	local scale = Util.create("UIScale", { Scale = 1, Parent = value })
+	return value, scale
+end
+
+function Hud.new(parent: Instance, store: any): any
+	local self = setmetatable({}, Hud)
+	self.store = store
+	self.root = Util.create("Frame", {
+		Name = "Hud",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		Parent = parent,
+	})
+	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
+	self.menaceValue, self.menaceScale = makePill(self.root, 268, Theme.Colors.menace, "MENACE", 232)
+
+	local activity = Util.panel({
+		Size = UDim2.fromOffset(340, 80),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Parent = self.root,
+	})
+	Util.label({
+		Text = "YOUR CHILD",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.dim,
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.fromOffset(308, 20),
+		Parent = activity,
+	})
+	self.activityValue = Util.label({
+		Text = "Connecting",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.header,
+		Position = UDim2.fromOffset(16, 28),
+		Size = UDim2.fromOffset(308, 28),
+		Parent = activity,
+	})
+	self.itemValue = Util.label({
+		Text = "No item yet",
+		Font = Theme.Fonts.plain,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.dim,
+		Position = UDim2.fromOffset(16, 54),
+		Size = UDim2.fromOffset(308, 18),
+		Parent = activity,
+	})
+
+	self.protection = Util.panel({
+		Size = UDim2.fromOffset(280, 80),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -24, 0, 0),
+		Visible = false,
+		Parent = self.root,
+	})
+	Util.label({
+		Text = "DEFENCE",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.dim,
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.fromOffset(248, 20),
+		Parent = self.protection,
+	})
+	self.protectionValue = Util.label({
+		Text = "Active",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.header,
+		TextColor3 = Theme.Colors.accent,
+		Position = UDim2.fromOffset(16, 32),
+		Size = UDim2.fromOffset(248, 30),
+		Parent = self.protection,
+	})
+
+	self.banner = Util.panel({
+		Size = UDim2.fromOffset(500, 64),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 92),
+		BackgroundColor3 = Theme.Colors.raised,
+		Visible = false,
+		Parent = self.root,
+	})
+	self.bannerText = Util.label({
+		Text = "",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.header,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Theme.Colors.warn,
+		Position = UDim2.fromOffset(16, 0),
+		Size = UDim2.fromOffset(468, 64),
+		Parent = self.banner,
+	})
+
+	self.lastCash = -1
+	self.lastMenace = -1
+	store:subscribe(function(state)
+		self:render(state)
+	end)
+	self:render(store:get())
+	self:startClock()
+	return self
+end
+
+function Hud:pulse(scale: UIScale)
+	scale.Scale = 1.18
+	Util.tween(scale, 0.25, { Scale = 1 })
+end
+
+function Hud:render(state: any)
+	local cash = state.cash or 0
+	local menace = state.menace or 0
+	self.cashValue.Text = Format.number(cash)
+	self.menaceValue.Text = Format.number(menace)
+	if self.lastCash >= 0 and cash ~= self.lastCash then
+		self:pulse(self.cashScale)
+	end
+	if self.lastMenace >= 0 and menace ~= self.lastMenace then
+		self:pulse(self.menaceScale)
+	end
+	self.lastCash = cash
+	self.lastMenace = menace
+
+	if not state.ready then
+		self.activityValue.Text = "Setting up"
+		self.activityValue.TextColor3 = Theme.Colors.dim
+	else
+		self.activityValue.TextColor3 = Theme.Colors.text
+		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
+	end
+	self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
+	self:renderClock(state)
+end
+
+function Hud:renderClock(state: any)
+	local now = Workspace:GetServerTimeNow()
+	local protection = state.protection
+	local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
+	if remaining > 0 then
+		self.protection.Visible = true
+		local kind = protection.kind and Format.title(protection.kind) or "Protected"
+		self.protectionValue.Text = kind .. " · " .. Format.time(remaining)
+	else
+		self.protection.Visible = false
+	end
+
+	local competition = state.competition or { phase = "idle" }
+	if competition.phase == "announced" then
+		local event = Format.title(competition.eventId or competition.typeId)
+		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
+		self.banner.Visible = true
+		self.banner.BackgroundColor3 = Theme.Colors.raised
+		self.bannerText.TextColor3 = Theme.Colors.warn
+		self.bannerText.Text = event .. " starts in " .. Format.time(left)
+	elseif competition.phase == "resolved" then
+		local event = Format.title(competition.eventId or competition.typeId)
+		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
+		local name = winner and winner.DisplayName or "Someone"
+		self.banner.Visible = true
+		self.banner.BackgroundColor3 = Theme.Colors.raised
+		self.bannerText.TextColor3 = Theme.Colors.cash
+		self.bannerText.Text = name .. " won the " .. event
+	else
+		self.banner.Visible = false
+	end
+end
+
+function Hud:startClock()
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			self:renderClock(self.store:get())
+		end
+	end)
+end
+
+return Hud
