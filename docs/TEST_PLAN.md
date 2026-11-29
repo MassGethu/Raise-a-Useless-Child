@@ -14,3 +14,17 @@ Run the README build, open the place in Studio, and verify the three mapped fold
 6. Check a six-client run if resources permit. Use Studio mobile emulation for shop, HUD, sabotage controls, feedback and competition UI. Capture build hash, environment, expected/actual result and known limitations.
 
 CLI place builds establish buildability. Record Studio runtime and persistent storage observations separately.
+
+## Runtime handoff (Studio not reachable from the integration environment)
+
+The integration environment built and audited the place but could not open
+Roblox Studio, so every runtime check above is pending. The operator runs:
+
+1. `rojo build default.project.json -o build/RaiseAUselessChild.rbxlx`
+   (Rojo 7.6.1, verified: 319,078-byte XML place).
+2. Open the place, press Test > Start with Players = 2.
+3. Run acceptance steps 1–5 above. Set `Config.test.forceOutcome` to
+   `disruption`, `minor_benefit` and `major_benefit` in turn to force each
+   sabotage outcome.
+4. Record expected and actual results with the tip hash, then check mobile
+   emulation (step 6).
