@@ -15,14 +15,14 @@ function Fixtures.new(net: any): any
 	self.net = net
 	self.store = net.store
 	self.catalog = Catalog.fixture()
-	self.cash = 240
+	self.cash = 100
 	self.menace = 2
 	self.ready = false
 	self.revision = 0
-	self.owned = { textbook = true }
+	self.owned = {}
 	self.charges = { gaming_console = 2, drum_kit = 1 }
-	self.activeItem = "textbook"
-	self.activity = "book_eating"
+	self.activeItem = nil
+	self.activity = "idle"
 	self.protection = nil
 	self.competition = { phase = "idle" }
 	return self

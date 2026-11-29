@@ -33,7 +33,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 	})
 
 	self.shopButton = Util.button({
-		Text = "SHOP",
+		Text = "SHOP  ·  BUY FIRST",
 		Size = UDim2.fromOffset(260, 88),
 		LayoutOrder = 1,
 		Font = Theme.Fonts.title,
@@ -43,7 +43,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		Parent = self.bar,
 	})
 	self.targetButton = Util.button({
-		Text = "SABOTAGE",
+		Text = "SABOTAGE  ·  FREE START",
 		Size = UDim2.fromOffset(300, 88),
 		LayoutOrder = 2,
 		Font = Theme.Fonts.title,

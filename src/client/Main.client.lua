@@ -128,8 +128,8 @@ end)
 			return
 		elseif input.KeyCode == Enum.KeyCode.T then
 			net.fixtureSim:simulateIncoming()
-		elseif input.KeyCode == Enum.KeyCode.P then
-			net:request("BuyItem", { itemId = "smartphone" })
+			elseif input.KeyCode == Enum.KeyCode.P then
+				net:request("BuyItem", { itemId = Config.FirstPurchaseId })
 		elseif input.KeyCode == Enum.KeyCode.D then
 			net.fixtureSim:simulateOutcome("disruption")
 		elseif input.KeyCode == Enum.KeyCode.B then
