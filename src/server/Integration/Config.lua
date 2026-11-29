@@ -188,10 +188,8 @@ Config.defence = {
 -- ---------------------------------------------------------------------------
 
 Config.competition = {
-	-- Test-friendly defaults: one event per minute, ten-second announcement.
-	-- productionIntervalSeconds is the 10-15 minute roadmap cadence and is not
-	-- used while Config.test.shortCompetitions is true.
-	intervalSeconds = 60,
+	-- Production cadence only. Short test cadence lives in Config.test and is
+	-- applied to Config.multiplayer after Config.test is defined.
 	productionIntervalSeconds = 600,
 	announceSeconds = 10,
 	minimumEntrants = 1,
@@ -265,8 +263,9 @@ Config.multiplayer = {
 	pairRewardWindowSeconds = ROLLING_CAP_WINDOW,
 	pairRewardLimit = ROLLING_CAP_HITS,
 	disruptiveMenaceReward = DISRUPTIVE_MENACE,
-	competitionIntervalSeconds = 60,
-	competitionAnnouncementSeconds = 10,
+	-- Placeholders replaced below once Config.test is defined.
+	competitionIntervalSeconds = Config.competition.productionIntervalSeconds,
+	competitionAnnouncementSeconds = Config.competition.announceSeconds,
 	outcomeWeights = {
 		disruption = WEIGHT_DISRUPTION,
 		minor_benefit = WEIGHT_MINOR,
@@ -314,6 +313,16 @@ Config.test = {
 	-- Seconds of disruption used when forceOutcome = "disruption".
 	forcedDisruptionSeconds = 8,
 }
+
+-- One source per timing: short Studio competitions use Config.test values,
+-- otherwise the production cadence from Config.competition applies.
+local multiplayerTuning = Config.multiplayer :: any
+if (Config.test :: any).shortCompetitions then
+	multiplayerTuning.competitionIntervalSeconds =
+		(Config.test :: any).competitionIntervalSeconds
+	multiplayerTuning.competitionAnnouncementSeconds =
+		(Config.test :: any).announcementSeconds
+end
 
 -- Multiplayer accepts testOverrides.forceOutcome only in Studio. Wire it after
 -- Config.test exists so the default stays nil in production.
