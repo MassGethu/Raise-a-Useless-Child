@@ -39,6 +39,7 @@ local PATH_COLOURS: { Color3 } = {
 -- Six compact, visually distinct homes. Every footprint stays inside the
 -- 40 x 36 lot behind the child yard (local z < 0 faces the public hub).
 type HouseStyle = {
+	name: string, -- unique per lot; exposed as the HouseStyle attribute
 	width: number,
 	height: number,
 	depth: number,
@@ -53,12 +54,12 @@ type HouseStyle = {
 }
 
 local HOUSE_STYLES: { HouseStyle } = {
-	{ width = 18, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(122, 64, 54), chimney = true, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
-	{ width = 16, height = 10, depth = 13, roof = "flat", roofColour = Color3.fromRGB(64, 70, 84), chimney = false, garage = true, fence = false, tree = true, upperWindows = false, material = Enum.Material.SmoothPlastic },
-	{ width = 14, height = 15, depth = 12, roof = "hip", roofColour = Color3.fromRGB(58, 84, 120), chimney = false, garage = false, fence = true, tree = true, upperWindows = true, material = Enum.Material.WoodPlanks },
-	{ width = 22, height = 8, depth = 14, roof = "gable", roofColour = Color3.fromRGB(86, 64, 112), chimney = false, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Plaster },
-	{ width = 15, height = 7, depth = 13, roof = "steep", roofColour = Color3.fromRGB(54, 98, 74), chimney = true, garage = false, fence = false, tree = true, upperWindows = false, material = Enum.Material.WoodPlanks },
-	{ width = 17, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(128, 56, 92), chimney = true, garage = true, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
+	{ name = "gable", width = 18, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(122, 64, 54), chimney = true, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
+	{ name = "flat-garage", width = 16, height = 10, depth = 13, roof = "flat", roofColour = Color3.fromRGB(64, 70, 84), chimney = false, garage = true, fence = false, tree = true, upperWindows = false, material = Enum.Material.SmoothPlastic },
+	{ name = "hip-two-storey", width = 14, height = 15, depth = 12, roof = "hip", roofColour = Color3.fromRGB(58, 84, 120), chimney = false, garage = false, fence = true, tree = true, upperWindows = true, material = Enum.Material.WoodPlanks },
+	{ name = "wide-gable", width = 22, height = 8, depth = 14, roof = "gable", roofColour = Color3.fromRGB(86, 64, 112), chimney = false, garage = false, fence = true, tree = false, upperWindows = false, material = Enum.Material.Plaster },
+	{ name = "steep", width = 15, height = 7, depth = 13, roof = "steep", roofColour = Color3.fromRGB(54, 98, 74), chimney = true, garage = false, fence = false, tree = true, upperWindows = false, material = Enum.Material.WoodPlanks },
+	{ name = "gable-garage", width = 17, height = 9, depth = 14, roof = "gable", roofColour = Color3.fromRGB(128, 56, 92), chimney = true, garage = true, fence = true, tree = false, upperWindows = false, material = Enum.Material.Brick },
 }
 
 local function makePart(
@@ -179,7 +180,7 @@ local function makeHouse(plot: Model, id: number, frame: CFrame): Model
 	local houseColour = HOUSE_COLOURS[id]
 	local house = Instance.new("Model")
 	house.Name = "House"
-	house:SetAttribute("HouseStyle", style.roof .. (if style.garage then "+garage" else ""))
+	house:SetAttribute("HouseStyle", style.name)
 	house.Parent = plot
 
 	local bodyCentreZ = 1 + style.depth / 2
