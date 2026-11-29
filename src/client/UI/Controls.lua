@@ -91,6 +91,25 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 	return self
 end
 
+function Controls:setPortrait(portrait: boolean)
+	local layout = self.bar:FindFirstChildOfClass("UIListLayout")
+	if portrait then
+		self.bar.Position = UDim2.new(0.5, 0, 1, -18)
+		self.shopButton.Size = UDim2.fromOffset(420, 150)
+		self.targetButton.Size = UDim2.fromOffset(500, 150)
+		if layout then
+			layout.Padding = UDim.new(0, 12)
+		end
+	else
+		self.bar.Position = UDim2.new(0.5, 0, 1, -26)
+		self.shopButton.Size = UDim2.fromOffset(260, 88)
+		self.targetButton.Size = UDim2.fromOffset(300, 88)
+		if layout then
+			layout.Padding = UDim.new(0, 18)
+		end
+	end
+end
+
 function Controls:toggleShop()
 	self.shop:toggle()
 	if self.shop.isOpen then

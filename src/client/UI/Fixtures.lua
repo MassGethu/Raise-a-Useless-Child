@@ -150,6 +150,30 @@ function Fixtures:simulateIncoming()
 	})
 end
 
+function Fixtures:simulateOutcome(outcome: string)
+	if outcome ~= "disruption" and outcome ~= "minor_benefit" and outcome ~= "major_benefit" then
+		return
+	end
+	self.net:dispatchNotice({
+		kind = "Sabotage",
+		attackerUserId = 2001,
+		targetUserId = self.net.userId,
+		itemId = "gaming_console",
+		outcome = outcome,
+	})
+end
+
+function Fixtures:simulateCompetition(phase: string)
+	if phase == "announced" then
+		self.competition = { phase = "announced", eventId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
+	elseif phase == "resolved" then
+		self.competition = { phase = "resolved", eventId = "maths_exam", winnerUserId = 1001 }
+	else
+		self.competition = { phase = "idle" }
+	end
+	self:publish()
+end
+
 function Fixtures:start()
 	task.delay(0.6, function()
 		self:publish()

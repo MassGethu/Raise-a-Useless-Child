@@ -190,6 +190,21 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 	return self
 end
 
+function Shop:setPortrait(portrait: boolean)
+	if portrait then
+		-- Keep the modal inside the scaled canvas and leave a usable touch margin.
+		self.panel.Size = UDim2.fromOffset(1160, 660)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	else
+		self.panel.Size = UDim2.fromOffset(960, 620)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	end
+end
+
 function Shop:setCatalog(catalog: any)
 	self.catalog = catalog
 	self:setTab(self.tab)

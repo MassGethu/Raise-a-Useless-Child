@@ -148,6 +148,27 @@ function Hud.new(parent: Instance, store: any): any
 	return self
 end
 
+function Hud:setPortrait(portrait: boolean)
+	local cashPanel = self.cashValue.Parent
+	local menacePanel = self.menaceValue.Parent
+	local activityPanel = self.activityValue.Parent
+	if portrait then
+		self.root.Position = UDim2.fromOffset(0, 18)
+		cashPanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Position = UDim2.fromOffset(300, 0)
+		activityPanel.Size = UDim2.fromOffset(300, 80)
+		self.protection.Position = UDim2.new(1, -18, 0, 88)
+	else
+		self.root.Position = UDim2.fromOffset(0, 44)
+		cashPanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Position = UDim2.fromOffset(268, 0)
+		activityPanel.Size = UDim2.fromOffset(340, 80)
+		self.protection.Position = UDim2.new(1, -24, 0, 0)
+	end
+end
+
 function Hud:pulse(scale: UIScale)
 	scale.Scale = 1.18
 	Util.tween(scale, 0.25, { Scale = 1 })
