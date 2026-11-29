@@ -37,6 +37,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
+		ZIndex = 10,
 		Parent = parent,
 	})
 	self.scrim = Util.create("TextButton", {
@@ -147,7 +148,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(28, 164),
-		Size = UDim2.new(1, -56, 1, -236),
+		Size = UDim2.new(1, -56, 1, -222),
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 8,
@@ -168,7 +169,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		Font = Theme.Fonts.body,
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.dim,
-		Position = UDim2.new(0, 28, 1, -60),
+		Position = UDim2.new(0, 28, 1, -56),
 		Size = UDim2.new(1, -56, 0, 24),
 		Parent = self.panel,
 	})
@@ -178,7 +179,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.faint,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(0, 28, 1, -34),
+		Position = UDim2.new(0, 28, 1, -30),
 		Size = UDim2.new(1, -56, 0, 20),
 		Parent = self.panel,
 	})
@@ -407,6 +408,9 @@ function Shop:open()
 	self.panelScale.Scale = 0.94
 	Util.tween(self.panelScale, 0.18, { Scale = 1 })
 	self:refresh()
+	if self.onOpen then
+		self.onOpen()
+	end
 end
 
 function Shop:close()
@@ -415,6 +419,9 @@ function Shop:close()
 	end
 	self.isOpen = false
 	Util.tween(self.panelScale, 0.14, { Scale = 0.94 })
+	if self.onClose then
+		self.onClose()
+	end
 	task.delay(0.15, function()
 		if not self.isOpen then
 			self.root.Visible = false

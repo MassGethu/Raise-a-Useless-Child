@@ -22,6 +22,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		Position = UDim2.new(0.5, 0, 1, -26),
 		Size = UDim2.fromOffset(0, 88),
 		AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = 5,
 		Parent = parent,
 	})
 	Util.create("UIListLayout", {
@@ -62,7 +63,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 
 	if not UserInputService.TouchEnabled then
 		local hint = Util.label({
-			Text = "E  Shop    F  Sabotage    Esc  Close",
+			Text = "E  Shop    F  Sabotage    Q  Close",
 			Font = Theme.Fonts.body,
 			TextSize = Theme.Text.small,
 			TextColor3 = Theme.Colors.faint,
@@ -89,6 +90,14 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		end
 	end)
 	return self
+end
+
+function Controls:setBarVisible(visible: boolean)
+	self.bar.Visible = visible
+	local hint = self.bar.Parent and self.bar.Parent:FindFirstChild("KeyHint")
+	if hint and hint:IsA("GuiObject") then
+		hint.Visible = visible
+	end
 end
 
 function Controls:toggleShop()

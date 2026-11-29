@@ -35,6 +35,7 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
+		ZIndex = 11,
 		Parent = parent,
 	})
 	self.panel = Util.panel({
@@ -295,6 +296,8 @@ function Targeting:refreshConfirm()
 		self.confirm.Text = "Pick a target"
 	elseif not self.selectedItemId then
 		self.confirm.Text = "Pick a trick"
+	elseif self.selectedItemId ~= "suspicious_candy" and self.store:charges(self.selectedItemId) <= 0 then
+		self.confirm.Text = "No charges left. Buy one in the shop."
 	else
 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
 		enabled = true
@@ -470,6 +473,9 @@ function Targeting:send()
 		end
 		if ok then
 			self.cooldownUntil = os.clock() + Config.AttackerCooldown
+			if itemId ~= "suspicious_candy" and self.store:charges(itemId) <= 0 then
+				self.selectedItemId = nil
+			end
 			self:refreshChips()
 			self:refreshConfirm()
 		end
@@ -540,6 +546,9 @@ function Targeting:open()
 	self:refreshRows()
 	self:refreshChips()
 	self:refreshConfirm()
+	if self.onOpen then
+		self.onOpen()
+	end
 end
 
 function Targeting:close()
@@ -549,6 +558,9 @@ function Targeting:close()
 	self.isOpen = false
 	self.root.Visible = false
 	self:clearLabels()
+	if self.onClose then
+		self.onClose()
+	end
 end
 
 function Targeting:toggle()
