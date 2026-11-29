@@ -228,7 +228,8 @@ function NPCService.getState(session)
 		stats = controller:getStats(),
 		disruptedUntil = disruptedUntil,
 		-- Documented extras for UI: readable label and a countdown.
-		activityLabel = controller.activity and controller.activity.label or nil,
+		activityLabel = controller.disruption and controller.disruption.label
+			or (controller.activity and controller.activity.label or nil),
 		disruptionId = controller.disruptionId,
 		disruptedRemaining = disruptedUntil and remaining or nil,
 	}

@@ -138,7 +138,7 @@ Activities.LIST = {
 		weight = 3,
 		chaosWeight = 0.5,
 		stats = { intelligence = 0.3, happiness = 0.3 },
-		prop = prop("PiggyBank", Vector3.new(0.9, 0.7, 0.7), Color3.fromRGB(244, 160, 190), CFrame.new(0, -1.1, -0.3), Enum.Material.Ceramic),
+		prop = prop("PiggyBank", Vector3.new(0.9, 0.7, 0.7), Color3.fromRGB(244, 160, 190), CFrame.new(0, -1.1, -0.3)),
 	},
 	{
 		id = "art",

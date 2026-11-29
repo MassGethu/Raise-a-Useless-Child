@@ -52,14 +52,15 @@ local function makePart(name, size, color, parent)
 	return part
 end
 
-local function makeMotor(name, part0, part1, c0, parent)
+local function makeMotor(name, part0, part1, c0)
 	local motor = Instance.new("Motor6D")
 	motor.Name = name
 	motor.Part0 = part0
 	motor.Part1 = part1
 	motor.C0 = c0
 	motor.C1 = CFrame.new()
-	motor.Parent = parent
+	-- Parented under the limb, matching how rig tools expect to find joints.
+	motor.Parent = part1
 	return motor
 end
 
@@ -131,12 +132,12 @@ function Rig.build(position, palette)
 		prop = nil,
 		palette = palette,
 		joints = {
-			root = makeMotor("RootJoint", root, torso, CFrame.new(), model),
-			neck = makeMotor("Neck", torso, head, NECK * UP_HALF, model),
-			leftShoulder = makeMotor("Left Shoulder", torso, leftArm, SHOULDER.left * DOWN_ONE, model),
-			rightShoulder = makeMotor("Right Shoulder", torso, rightArm, SHOULDER.right * DOWN_ONE, model),
-			leftHip = makeMotor("Left Hip", torso, leftLeg, HIP.left * DOWN_ONE, model),
-			rightHip = makeMotor("Right Hip", torso, rightLeg, HIP.right * DOWN_ONE, model),
+			root = makeMotor("RootJoint", root, torso, CFrame.new()),
+			neck = makeMotor("Neck", torso, head, NECK * UP_HALF),
+			leftShoulder = makeMotor("Left Shoulder", torso, leftArm, SHOULDER.left * DOWN_ONE),
+			rightShoulder = makeMotor("Right Shoulder", torso, rightArm, SHOULDER.right * DOWN_ONE),
+			leftHip = makeMotor("Left Hip", torso, leftLeg, HIP.left * DOWN_ONE),
+			rightHip = makeMotor("Right Hip", torso, rightLeg, HIP.right * DOWN_ONE),
 		},
 	}
 
@@ -443,9 +444,13 @@ function Rig.setLabel(rig, text)
 		label.Parent = billboard
 
 		rig.label = billboard
+		rig.labelText = label
 	end
 
-	rig.label.Text.Text = text or ""
+	local textLabel = rig.labelText or rig.label:FindFirstChild("Text")
+	if textLabel then
+		textLabel.Text = text or ""
+	end
 end
 
 function Rig.destroy(rig)

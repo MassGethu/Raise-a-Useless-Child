@@ -100,6 +100,15 @@ function DevTests.run(npcService, opts)
 		NPC = NPC.init({})
 	end
 
+	-- Start clean: an earlier crashed run may have left models in the folder.
+	NPC.destroy()
+	NPC = NPC.init({})
+
+	local leftovers = Workspace:FindFirstChild("NPCChildren")
+	if leftovers then
+		leftovers:ClearAllChildren()
+	end
+
 	local results = {}
 	local function check(name, condition, detail)
 		results[#results + 1] = {
@@ -140,9 +149,17 @@ function DevTests.run(npcService, opts)
 	check("activity label is shown", child1.Head.ActivityLabel.Text.Text == "Eating a textbook", child1.Head.ActivityLabel.Text.Text)
 
 	-- 3. The rig actually animates.
-	local restC0 = child1["Right Arm"].RightShoulder.C0
+	local rightArm = child1:FindFirstChild("Right Arm")
+	local rightShoulder = rightArm and rightArm:FindFirstChild("Right Shoulder")
+	check("shoulder joint exists on the limb", rightShoulder ~= nil, tostring(rightShoulder))
+
+	local restC0 = rightShoulder and rightShoulder.C0
 	NPC.debugTick(0.5)
-	check("limbs animate over time", child1["Right Arm"].RightShoulder.C0 ~= restC0, "Right Shoulder C0 changed")
+	check(
+		"limbs animate over time",
+		rightShoulder ~= nil and rightShoulder.C0 ~= restC0,
+		"Right Shoulder C0 changed"
+	)
 
 	-- 4. Disruption is visible, bounded and expires.
 	local beforeStats = NPC.getState(s1).stats
