@@ -1,0 +1,4695 @@
+From 429f5f68c3d92bae0a85bc6aa0eebf41582d02cc Mon Sep 17 00:00:00 2001
+From: MassGethu <Aveng.ind18@gmail.com>
+Date: Sun, 29 Nov 2026 20:00:08 +0530
+Subject: [PATCH 1/5] chore: dummy commit
+
+Co-authored-by: Manus <dev-agent@manus.ai>
+-- 
+2.55.0
+
+
+From 335b45b23723138114b38018e05ff0b127c2e5fc Mon Sep 17 00:00:00 2001
+From: Manus <manus@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 20:40:30 +0530
+Subject: [PATCH 2/5] feat(ui): HUD, shop, sabotage targeting and feedback
+
+Client interface for the frozen remotes and Catalog contract:
+- Main.client.lua bootstrap, scaled canvas with device safe insets
+- HUD: Cash, Menace, child activity, protection countdown, competition banner
+- Shop: item, sabotage-charge and defence tabs with cost, status and pending states
+- Sabotage: nearby-child list, range hints, trick picker, confirm with cooldown
+- Notices: request toasts, neighbourhood feed, victim alert
+- StateStore ignores stale revisions; Net sends intent only and times out requests
+- Fixture mode when GameRemotes is absent, for offline demonstration
+
+Checks: luau-compile on all files, rojo build, 56 Luau unit assertions on
+Format and StateStore. Studio runtime checks not run in this environment.
+---
+ src/client/Main.client.lua   | 105 +++++++
+ src/client/UI/Catalog.lua    | 184 ++++++++++++
+ src/client/UI/Config.lua     |  31 ++
+ src/client/UI/Controls.lua   | 108 +++++++
+ src/client/UI/Fixtures.lua   | 176 +++++++++++
+ src/client/UI/Format.lua     | 178 +++++++++++
+ src/client/UI/Hud.lua        | 223 ++++++++++++++
+ src/client/UI/Net.lua        | 173 +++++++++++
+ src/client/UI/Notices.lua    | 230 ++++++++++++++
+ src/client/UI/Shop.lua       | 433 +++++++++++++++++++++++++++
+ src/client/UI/StateStore.lua | 176 +++++++++++
+ src/client/UI/Targeting.lua  | 562 +++++++++++++++++++++++++++++++++++
+ src/client/UI/Targets.lua    |  89 ++++++
+ src/client/UI/Theme.lua      |  44 +++
+ src/client/UI/Util.lua       | 182 ++++++++++++
+ 15 files changed, 2894 insertions(+)
+ create mode 100644 src/client/Main.client.lua
+ create mode 100644 src/client/UI/Catalog.lua
+ create mode 100644 src/client/UI/Config.lua
+ create mode 100644 src/client/UI/Controls.lua
+ create mode 100644 src/client/UI/Fixtures.lua
+ create mode 100644 src/client/UI/Format.lua
+ create mode 100644 src/client/UI/Hud.lua
+ create mode 100644 src/client/UI/Net.lua
+ create mode 100644 src/client/UI/Notices.lua
+ create mode 100644 src/client/UI/Shop.lua
+ create mode 100644 src/client/UI/StateStore.lua
+ create mode 100644 src/client/UI/Targeting.lua
+ create mode 100644 src/client/UI/Targets.lua
+ create mode 100644 src/client/UI/Theme.lua
+ create mode 100644 src/client/UI/Util.lua
+
+diff --git a/src/client/Main.client.lua b/src/client/Main.client.lua
+new file mode 100644
+index 0000000..ec896ff
+--- /dev/null
++++ b/src/client/Main.client.lua
+@@ -0,0 +1,105 @@
++--!strict
++-- Raise a Useless Child: client entry point.
++--
++-- This script builds the interface and wires it to the frozen remotes. The
++-- client only sends intent ({requestId, action, itemId?, targetUserId?}) and
++-- renders server snapshots. It never changes Cash, Menace, items or rewards.
++
++local Players = game:GetService("Players")
++local UserInputService = game:GetService("UserInputService")
++
++local player = Players.LocalPlayer
++local playerGui = player:WaitForChild("PlayerGui")
++
++local UI = script.Parent:WaitForChild("UI")
++local Config = require(UI.Config)
++local Util = require(UI.Util)
++local Catalog = require(UI.Catalog)
++local StateStore = require(UI.StateStore)
++local Net = require(UI.Net)
++local Hud = require(UI.Hud)
++local Notices = require(UI.Notices)
++local Shop = require(UI.Shop)
++local Targeting = require(UI.Targeting)
++local Controls = require(UI.Controls)
++
++local screen = Instance.new("ScreenGui")
++screen.Name = "RaiseAUselessChildUI"
++screen.ResetOnSpawn = false
++screen.DisplayOrder = 20
++screen.IgnoreGuiInset = false
++screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++pcall(function()
++	screen.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
++end)
++screen.Parent = playerGui
++
++local canvas = Util.create("Frame", {
++	Name = "Canvas",
++	BackgroundTransparency = 1,
++	AnchorPoint = Vector2.new(0.5, 0.5),
++	Position = UDim2.fromScale(0.5, 0.5),
++	Size = UDim2.fromOffset(Config.DesignWidth, Config.DesignHeight),
++	Parent = screen,
++})
++local canvasScale = Instance.new("UIScale")
++canvasScale.Parent = canvas
++
++local function resize()
++	local camera = workspace.CurrentCamera
++	local viewport = camera and camera.ViewportSize or Vector2.new(Config.DesignWidth, Config.DesignHeight)
++	local factor = math.min(viewport.X / Config.DesignWidth, viewport.Y / Config.DesignHeight)
++	canvasScale.Scale = math.clamp(factor, Config.ScaleMin, Config.ScaleMax)
++end
++
++resize()
++task.spawn(function()
++	while true do
++		local camera = workspace.CurrentCamera
++		if camera then
++			camera:GetPropertyChangedSignal("ViewportSize"):Connect(resize)
++			resize()
++			break
++		end
++		task.wait(0.5)
++	end
++end)
++
++local store = StateStore.new()
++local net = Net.new(store)
++
++-- Created in draw order: panels first, then HUD, then notices and controls.
++local notices
++local shop = Shop.new(canvas, store, net, function(message, tone)
++	notices:toast(message, tone)
++end)
++local targeting = Targeting.new(canvas, store, net, function(message, tone)
++	notices:toast(message, tone)
++end)
++local hud = Hud.new(canvas, store)
++hud.root.Position = UDim2.fromOffset(0, Config.TopBarClearance)
++notices = Notices.new(canvas, net, player.UserId)
++local controls = Controls.new(canvas, shop, targeting)
++
++task.spawn(function()
++	net:start()
++	local catalog
++	if net.fixture then
++		catalog = Catalog.fixture()
++	else
++		catalog = Catalog.load(15)
++	end
++	shop:setCatalog(catalog)
++	targeting:setCatalog(catalog)
++	notices:setCatalog(catalog)
++end)
++
++-- Fixture mode only: press T to preview the victim alert.
++UserInputService.InputBegan:Connect(function(input, processed)
++	if processed or not net.fixture then
++		return
++	end
++	if input.KeyCode == Enum.KeyCode.T and net.fixtureSim then
++		net.fixtureSim:simulateIncoming()
++	end
++end)
+diff --git a/src/client/UI/Catalog.lua b/src/client/UI/Catalog.lua
+new file mode 100644
+index 0000000..602f32c
+--- /dev/null
++++ b/src/client/UI/Catalog.lua
+@@ -0,0 +1,184 @@
++--!strict
++-- Reads the Integration-owned display catalog from ReplicatedStorage.Shared.
++-- The fallback below keeps the interface usable before Integration publishes
++-- Catalog.lua. It carries labels only and never invents prices.
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Format = require(script.Parent.Format)
++
++local Catalog = {}
++
++local KINDS: { [string]: boolean } = { item = true, sabotage = true, defence = true }
++local KIND_ORDER = { "item", "sabotage", "defence" }
++
++-- Contract IDs, in the frozen contract order.
++local CONTRACT_IDS = {
++	{ id = "textbook", kind = "item" },
++	{ id = "smartphone", kind = "item" },
++	{ id = "computer", kind = "item" },
++	{ id = "toy_car", kind = "item" },
++	{ id = "cooking_equipment", kind = "item" },
++	{ id = "microphone", kind = "item" },
++	{ id = "piggy_bank", kind = "item" },
++	{ id = "art_kit", kind = "item" },
++	{ id = "dumbbells", kind = "item" },
++	{ id = "telescope", kind = "item" },
++	{ id = "suspicious_candy", kind = "sabotage" },
++	{ id = "gaming_console", kind = "sabotage" },
++	{ id = "drum_kit", kind = "sabotage" },
++	{ id = "fake_homework", kind = "sabotage" },
++	{ id = "toy_monkey", kind = "sabotage" },
++	{ id = "door_lock", kind = "defence" },
++	{ id = "guard_dog", kind = "defence" },
++	{ id = "shield", kind = "defence" },
++}
++
++-- Fixture-only prices so the shop can be exercised without a server.
++local FIXTURE_PRICES = {
++	textbook = 50,
++	smartphone = 120,
++	computer = 200,
++	toy_car = 80,
++	cooking_equipment = 90,
++	microphone = 110,
++	piggy_bank = 70,
++	art_kit = 60,
++	dumbbells = 100,
++	telescope = 150,
++	gaming_console = 40,
++	drum_kit = 45,
++	fake_homework = 35,
++	toy_monkey = 30,
++	door_lock = 60,
++	guard_dog = 90,
++	shield = 120,
++}
++
++local FIXTURE_TEXT = {
++	textbook = { "Eats books. Starts a book-eating show.", 50 },
++	smartphone = { "Becomes a ridiculous influencer.", 120 },
++	computer = { "Starts gaming for money.", 200 },
++	toy_car = { "Opens a miniature taxi business.", 80 },
++	cooking_equipment = { "Runs a terrible restaurant.", 90 },
++	microphone = { "Hosts an absurd podcast.", 110 },
++	piggy_bank = { "Starts a questionable bank.", 70 },
++	art_kit = { "Paints something very strange.", 60 },
++	dumbbells = { "Becomes a fitness influencer.", 100 },
++	telescope = { "Finds an alien business.", 150 },
++	suspicious_candy = { "Free starter trick. Causes wild energy.", 0 },
++	gaming_console = { "Distracts the child with games.", 40 },
++	drum_kit = { "Noisy chaos for the whole street.", 45 },
++	fake_homework = { "Academic trouble, briefly.", 35 },
++	toy_monkey = { "Household chaos, comedic edition.", 30 },
++	door_lock = { "Blocks one sabotage attempt.", 60 },
++	guard_dog = { "A very good, very loud dog.", 90 },
++	shield = { "Clears and blocks disruption.", 120 },
++}
++
++local function build(rawList: any, source: string): any
++	local groups: any = { item = {}, sabotage = {}, defence = {} }
++	local byId: any = {}
++	if type(rawList) == "table" then
++		for _, raw in rawList do
++			if type(raw) == "table" and type(raw.id) == "string" and KINDS[raw.kind] then
++				local entry = {
++					id = raw.id,
++					kind = raw.kind,
++					label = type(raw.label) == "string" and raw.label or Format.title(raw.id),
++					description = type(raw.description) == "string" and raw.description or "",
++					costCash = tonumber(raw.costCash),
++					costMenace = tonumber(raw.costMenace),
++				}
++				if byId[entry.id] == nil then
++					byId[entry.id] = entry
++					table.insert(groups[entry.kind], entry)
++				end
++			end
++		end
++	end
++	for _, spec in CONTRACT_IDS do
++		if byId[spec.id] == nil then
++			local entry = {
++				id = spec.id,
++				kind = spec.kind,
++				label = Format.title(spec.id),
++				description = "",
++				costCash = nil,
++				costMenace = nil,
++			}
++			byId[spec.id] = entry
++			table.insert(groups[spec.kind], entry)
++		end
++	end
++	local entries = {}
++	for _, kind in KIND_ORDER do
++		for _, entry in groups[kind] do
++			table.insert(entries, entry)
++		end
++	end
++	local priced = 0
++	for _, entry in entries do
++		if entry.costCash ~= nil or entry.costMenace ~= nil then
++			priced += 1
++		end
++	end
++	return {
++		entries = entries,
++		byId = byId,
++		groups = groups,
++		source = source,
++		pricedCount = priced,
++	}
++end
++
++function Catalog.empty(source: string?): any
++	return build(nil, source or "fallback")
++end
++
++function Catalog.fixture(): any
++	local list = {}
++	for _, spec in CONTRACT_IDS do
++		local text = FIXTURE_TEXT[spec.id]
++		table.insert(list, {
++			id = spec.id,
++			kind = spec.kind,
++			label = Format.title(spec.id),
++			description = text and text[1] or "",
++			costCash = text and text[2] or FIXTURE_PRICES[spec.id],
++			costMenace = 0,
++		})
++	end
++	return build(list, "fixture")
++end
++
++-- Waits briefly for the shared module, then returns a catalog. Never yields
++-- forever: a missing catalog produces the price-less fallback.
++function Catalog.load(timeout: number?): any
++	local waitFor = timeout or 15
++	local shared = ReplicatedStorage:FindFirstChild("Shared")
++	if not shared then
++		shared = ReplicatedStorage:WaitForChild("Shared", waitFor)
++	end
++	if not shared then
++		return Catalog.empty("fallback")
++	end
++	local module = shared:FindFirstChild("Catalog")
++	if not module then
++		module = shared:WaitForChild("Catalog", waitFor)
++	end
++	if not module or not module:IsA("ModuleScript") then
++		return Catalog.empty("fallback")
++	end
++	local ok, data = pcall(require, module)
++	if not ok then
++		warn("[UI] Catalog require failed: " .. tostring(data))
++		return Catalog.empty("fallback")
++	end
++	local list = data
++	if type(data) == "table" and type(data.entries) == "table" then
++		list = data.entries
++	end
++	return build(list, "integration")
++end
++
++return Catalog
+diff --git a/src/client/UI/Config.lua b/src/client/UI/Config.lua
+new file mode 100644
+index 0000000..623e5ae
+--- /dev/null
++++ b/src/client/UI/Config.lua
+@@ -0,0 +1,31 @@
++--!strict
++-- Client-side tunables for the Raise a Useless Child interface.
++-- Values marked "contract" mirror the frozen tunables in docs/CONTRACTS.md.
++-- If Integration changes src/server/Integration/Config.lua, update these too.
++
++local Config = {}
++
++Config.DesignWidth = 1280
++Config.DesignHeight = 720
++Config.ScaleMin = 0.55
++Config.ScaleMax = 1.6
++Config.TopBarClearance = 44
++Config.UiRefreshHz = 6
++Config.TargetScanSeconds = 0.5
++Config.RequestTimeout = 10
++Config.ToastSeconds = 2.8
++Config.NoticeSeconds = 7
++Config.NoticeWideSeconds = 9
++Config.MaxFeedNotices = 4
++
++-- contract: attack range and attacker cooldown from the frozen tunables
++Config.AttackRange = 12
++Config.AttackerCooldown = 15
++
++Config.Keybinds = table.freeze({
++	shop = Enum.KeyCode.E,
++	sabotage = Enum.KeyCode.F,
++	close = Enum.KeyCode.Escape,
++})
++
++return table.freeze(Config)
+diff --git a/src/client/UI/Controls.lua b/src/client/UI/Controls.lua
+new file mode 100644
+index 0000000..a8355bf
+--- /dev/null
++++ b/src/client/UI/Controls.lua
+@@ -0,0 +1,108 @@
++--!strict
++-- Bottom action bar. Large touch targets for phones and tablets, with
++-- optional keyboard shortcuts on desktop.
++
++local UserInputService = game:GetService("UserInputService")
++local Util = require(script.Parent.Util)
++local Theme = require(script.Parent.Theme)
++local Config = require(script.Parent.Config)
++
++local Controls = {}
++Controls.__index = Controls
++
++function Controls.new(parent: Instance, shop: any, targeting: any): any
++	local self = setmetatable({}, Controls)
++	self.shop = shop
++	self.targeting = targeting
++
++	self.bar = Util.create("Frame", {
++		Name = "ActionBar",
++		BackgroundTransparency = 1,
++		AnchorPoint = Vector2.new(0.5, 1),
++		Position = UDim2.new(0.5, 0, 1, -26),
++		Size = UDim2.fromOffset(0, 88),
++		AutomaticSize = Enum.AutomaticSize.X,
++		Parent = parent,
++	})
++	Util.create("UIListLayout", {
++		FillDirection = Enum.FillDirection.Horizontal,
++		Padding = UDim.new(0, 18),
++		VerticalAlignment = Enum.VerticalAlignment.Center,
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = self.bar,
++	})
++
++	self.shopButton = Util.button({
++		Text = "SHOP",
++		Size = UDim2.fromOffset(260, 88),
++		LayoutOrder = 1,
++		Font = Theme.Fonts.title,
++		TextSize = 26,
++		BackgroundColor3 = Theme.Colors.accent,
++		TextColor3 = Theme.Colors.bg,
++		Parent = self.bar,
++	})
++	self.targetButton = Util.button({
++		Text = "SABOTAGE",
++		Size = UDim2.fromOffset(300, 88),
++		LayoutOrder = 2,
++		Font = Theme.Fonts.title,
++		TextSize = 26,
++		BackgroundColor3 = Theme.Colors.menace,
++		TextColor3 = Theme.Colors.bg,
++		Parent = self.bar,
++	})
++
++	self.shopButton.Activated:Connect(function()
++		self:toggleShop()
++	end)
++	self.targetButton.Activated:Connect(function()
++		self:toggleTargeting()
++	end)
++
++	if not UserInputService.TouchEnabled then
++		local hint = Util.label({
++			Text = "E  Shop    F  Sabotage    Esc  Close",
++			Font = Theme.Fonts.body,
++			TextSize = Theme.Text.small,
++			TextColor3 = Theme.Colors.faint,
++			TextXAlignment = Enum.TextXAlignment.Center,
++			AnchorPoint = Vector2.new(0.5, 1),
++			Position = UDim2.new(0.5, 0, 1, -126),
++			Size = UDim2.fromOffset(600, 22),
++			Parent = parent,
++		})
++		hint.Name = "KeyHint"
++	end
++
++	UserInputService.InputBegan:Connect(function(input, processed)
++		if processed then
++			return
++		end
++		if input.KeyCode == Config.Keybinds.shop then
++			self:toggleShop()
++		elseif input.KeyCode == Config.Keybinds.sabotage then
++			self:toggleTargeting()
++		elseif input.KeyCode == Config.Keybinds.close then
++			shop:close()
++			targeting:close()
++		end
++	end)
++	return self
++end
++
++function Controls:toggleShop()
++	self.shop:toggle()
++	if self.shop.isOpen then
++		self.targeting:close()
++	end
++end
++
++function Controls:toggleTargeting()
++	self.targeting:toggle()
++	if self.targeting.isOpen then
++		self.shop:close()
++	end
++end
++
++return Controls
+diff --git a/src/client/UI/Fixtures.lua b/src/client/UI/Fixtures.lua
+new file mode 100644
+index 0000000..53abb0f
+--- /dev/null
++++ b/src/client/UI/Fixtures.lua
+@@ -0,0 +1,176 @@
++--!strict
++-- Fixture server used only when ReplicatedStorage.GameRemotes is absent.
++-- It lets the owner and Integration check the interface without a running
++-- server. It is not gameplay authority and never ships in a real session.
++
++local Catalog = require(script.Parent.Catalog)
++
++local Fixtures = {}
++Fixtures.__index = Fixtures
++
++local DISRUPTIVE_GRANT = 5
++
++function Fixtures.new(net: any): any
++	local self = setmetatable({}, Fixtures)
++	self.net = net
++	self.store = net.store
++	self.catalog = Catalog.fixture()
++	self.cash = 240
++	self.menace = 2
++	self.ready = false
++	self.revision = 0
++	self.owned = { textbook = true }
++	self.charges = { gaming_console = 2, drum_kit = 1 }
++	self.activeItem = "textbook"
++	self.activity = "book_eating"
++	self.protection = nil
++	self.competition = { phase = "idle" }
++	return self
++end
++
++function Fixtures:publish()
++	self.revision += 1
++	self.store:apply({
++		revision = self.revision,
++		ready = self.ready,
++		plotId = 1,
++		cash = self.cash,
++		menace = self.menace,
++		ownedItems = self.owned,
++		sabotageCharges = self.charges,
++		activityId = self.activity,
++		activeItemId = self.activeItem,
++		protection = self.protection,
++		competition = self.competition,
++	})
++end
++
++function Fixtures:costOf(itemId: string?): number
++	local entry = itemId and self.catalog.byId[itemId]
++	if not entry then
++		return math.huge
++	end
++	return tonumber(entry.costCash) or 0
++end
++
++function Fixtures:handle(action: string, fields: { [string]: any }, requestId: string)
++	local itemId = fields.itemId
++	task.delay(0.2, function()
++		if not self.ready and action ~= "Sync" then
++			self.net:resolve(requestId, false, "NOT_READY")
++			return
++		end
++		if action == "Sync" then
++			self:publish()
++			self.net:resolve(requestId, true, "OK")
++		elseif action == "BuyItem" then
++			if type(itemId) ~= "string" or not self.catalog.byId[itemId] then
++				self.net:resolve(requestId, false, "UNKNOWN_ITEM")
++			elseif self.owned[itemId] then
++				self.net:resolve(requestId, false, "ALREADY_OWNED")
++			elseif self.cash < self:costOf(itemId) then
++				self.net:resolve(requestId, false, "INSUFFICIENT_FUNDS")
++			else
++				self.cash -= self:costOf(itemId)
++				self.owned[itemId] = true
++				self.activeItem = itemId
++				self.activity = itemId
++				self:publish()
++				self.net:resolve(requestId, true, "OK")
++			end
++		elseif action == "BuyCharge" then
++			if itemId == "suspicious_candy" then
++				self.net:resolve(requestId, false, "UNAVAILABLE")
++			elseif type(itemId) ~= "string" or not self.catalog.byId[itemId] then
++				self.net:resolve(requestId, false, "UNKNOWN_ITEM")
++			elseif self.cash < self:costOf(itemId) then
++				self.net:resolve(requestId, false, "INSUFFICIENT_FUNDS")
++			else
++				self.cash -= self:costOf(itemId)
++				self.charges[itemId] = (self.charges[itemId] or 0) + 1
++				self:publish()
++				self.net:resolve(requestId, true, "OK")
++			end
++		elseif action == "BuyDefence" then
++			if type(itemId) ~= "string" or not self.catalog.byId[itemId] then
++				self.net:resolve(requestId, false, "UNKNOWN_ITEM")
++			elseif self.cash < self:costOf(itemId) then
++				self.net:resolve(requestId, false, "INSUFFICIENT_FUNDS")
++			else
++				self.cash -= self:costOf(itemId)
++				self.protection = { kind = itemId, endsAt = workspace:GetServerTimeNow() + 30 }
++				self:publish()
++				self.net:resolve(requestId, true, "OK")
++			end
++		elseif action == "Sabotage" then
++			if type(fields.targetUserId) ~= "number" then
++				self.net:resolve(requestId, false, "INVALID_TARGET")
++				return
++			end
++			if itemId ~= "suspicious_candy" then
++				local count = type(itemId) == "string" and self.charges[itemId] or 0
++				if not count or count <= 0 then
++					self.net:resolve(requestId, false, "NO_CHARGE")
++					return
++				end
++				self.charges[itemId] = count - 1
++			end
++			local roll = math.random(1, 100)
++			local outcome = "disruption"
++			if roll > 95 then
++				outcome = "major_benefit"
++			elseif roll > 70 then
++				outcome = "minor_benefit"
++			end
++			if outcome == "disruption" then
++				self.menace += DISRUPTIVE_GRANT
++			end
++			self:publish()
++			self.net:dispatchNotice({
++				kind = "Sabotage",
++				attackerUserId = self.net.userId,
++				targetUserId = fields.targetUserId,
++				itemId = itemId,
++				outcome = outcome,
++			})
++			self.net:resolve(requestId, true, "OK")
++		else
++			self.net:resolve(requestId, false, "INVALID_REQUEST")
++		end
++	end)
++end
++
++function Fixtures:simulateIncoming()
++	self.net:dispatchNotice({
++		kind = "Sabotage",
++		attackerUserId = 2001,
++		targetUserId = self.net.userId,
++		itemId = "drum_kit",
++		outcome = "disruption",
++	})
++end
++
++function Fixtures:start()
++	task.delay(0.6, function()
++		self:publish()
++	end)
++	task.delay(1.4, function()
++		self.ready = true
++		self:publish()
++	end)
++	task.spawn(function()
++		while true do
++			task.wait(14)
++			self.competition = { phase = "announced", eventId = "gaming_tournament", endsAt = workspace:GetServerTimeNow() + 10 }
++			self:publish()
++			task.wait(10)
++			self.competition = { phase = "resolved", eventId = "gaming_tournament", winnerUserId = 1001 }
++			self:publish()
++			task.wait(6)
++			self.competition = { phase = "idle" }
++			self:publish()
++		end
++	end)
++end
++
++return Fixtures
+diff --git a/src/client/UI/Format.lua b/src/client/UI/Format.lua
+new file mode 100644
+index 0000000..c3cc33a
+--- /dev/null
++++ b/src/client/UI/Format.lua
+@@ -0,0 +1,178 @@
++--!strict
++-- Pure text helpers. This module must not touch Roblox services so it can be
++-- checked and unit-tested outside Studio.
++
++local Format = {}
++
++local CODE_MESSAGES: { [string]: string } = {
++	INVALID_REQUEST = "That request was not understood.",
++	NOT_READY = "Still setting up your house. One moment.",
++	RATE_LIMITED = "Slow down a little.",
++	DUPLICATE = "That action is already in progress.",
++	UNKNOWN_ITEM = "That item is not available.",
++	ALREADY_OWNED = "You already own that.",
++	INSUFFICIENT_FUNDS = "Not enough Cash or Menace.",
++	NO_CHARGE = "No charges left. Buy one in the shop.",
++	INVALID_TARGET = "That child cannot be targeted.",
++	OUT_OF_RANGE = "Get closer to the child.",
++	PROTECTED = "That child is protected right now.",
++	COOLDOWN = "That child was hit recently. Try again soon.",
++	TARGET_LIMIT = "You have hit this child too often. Try again later.",
++	UNAVAILABLE = "That is not available right now.",
++}
++
++local SUCCESS_MESSAGES: { [string]: string } = {
++	BuyItem = "Purchased. Your child is trying it now.",
++	BuyCharge = "Charge added to your bag.",
++	BuyDefence = "Defence is active.",
++	Sabotage = "Sabotage sent.",
++}
++
++function Format.number(value: number?): string
++	local n = math.floor((tonumber(value) or 0) + 0.5)
++	local sign = ""
++	if n < 0 then
++		sign = "-"
++		n = -n
++	end
++	local text = tostring(n)
++	local parts: { string } = {}
++	local count = 0
++	for i = #text, 1, -1 do
++		table.insert(parts, 1, text:sub(i, i))
++		count += 1
++		if count % 3 == 0 and i > 1 then
++			table.insert(parts, 1, ",")
++		end
++	end
++	return sign .. table.concat(parts)
++end
++
++function Format.time(seconds: number?): string
++	local total = math.max(0, math.ceil(tonumber(seconds) or 0))
++	return string.format("%d:%02d", math.floor(total / 60), total % 60)
++end
++
++function Format.title(id: string?): string
++	if type(id) ~= "string" or id == "" then
++		return "Unknown"
++	end
++	local words: { string } = {}
++	for word in string.gmatch(id, "[^_]+") do
++		table.insert(words, word:sub(1, 1):upper() .. word:sub(2))
++	end
++	return #words > 0 and table.concat(words, " ") or "Unknown"
++end
++
++export type CatalogEntry = {
++	id: string,
++	label: string?,
++	kind: string?,
++	costCash: number?,
++	costMenace: number?,
++}
++
++function Format.cost(entry: CatalogEntry?): string
++	if not entry or (entry.costCash == nil and entry.costMenace == nil) then
++		return "Price pending"
++	end
++	local cash = tonumber(entry.costCash) or 0
++	local menace = tonumber(entry.costMenace) or 0
++	if cash <= 0 and menace <= 0 then
++		return "Free"
++	end
++	if menace <= 0 then
++		return Format.number(cash) .. " Cash"
++	end
++	if cash <= 0 then
++		return Format.number(menace) .. " Menace"
++	end
++	return Format.number(cash) .. " Cash + " .. Format.number(menace) .. " Menace"
++end
++
++-- Returns message, tone. Tone is used for colour: good, bad or info.
++function Format.codeMessage(code: string?, action: string?): (string, string)
++	if code == "OK" then
++		return SUCCESS_MESSAGES[action or ""] or "Done.", "good"
++	end
++	if code == nil then
++		return "No answer from the server. Try again.", "bad"
++	end
++	return CODE_MESSAGES[code] or "Something went wrong.", "bad"
++end
++
++export type Notice = {
++	kind: string?,
++	attackerUserId: number?,
++	targetUserId: number?,
++	actorName: string?,
++	itemId: string?,
++	outcome: string?,
++	eventId: string?,
++	winnerUserId: number?,
++	winnerName: string?,
++}
++
++-- Builds notice copy. resolveName and labelFor are injected so this stays pure.
++function Format.noticeText(
++	notice: Notice,
++	myUserId: number,
++	resolveName: (number?) -> string,
++	labelFor: (string?) -> string
++): (string, string)
++	local kind = notice.kind
++	if kind == "Sabotage" then
++		local attacker = resolveName(notice.attackerUserId)
++		local victim = resolveName(notice.targetUserId)
++		local item = labelFor(notice.itemId)
++		local iAmAttacker = notice.attackerUserId == myUserId
++		local outcome = notice.outcome
++		if outcome == "disruption" then
++			if iAmAttacker then
++				return "You hit " .. victim .. "'s child with the " .. item .. ". Disruption!", "good"
++			end
++			return attacker .. " hit your child with the " .. item .. ". Your child is recovering.", "bad"
++		elseif outcome == "minor_benefit" then
++			if iAmAttacker then
++				return "The " .. item .. " backfired. " .. victim .. "'s child gained a small bonus.", "warn"
++			end
++			return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
++		elseif outcome == "major_benefit" then
++			if iAmAttacker then
++				return "The " .. item .. " backfired badly. " .. victim .. "'s child gained a big bonus.", "warn"
++			end
++			return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
++		elseif outcome == "blocked" then
++			if iAmAttacker then
++				return victim .. "'s child was defended. The " .. item .. " did nothing.", "bad"
++			end
++			return attacker .. " tried the " .. item .. " on your child. Your defence blocked it.", "good"
++		end
++		return attacker .. " and " .. victim .. " had a sabotage moment.", "info"
++	elseif kind == "Defence" then
++		local item = labelFor(notice.itemId)
++		local attacker = resolveName(notice.attackerUserId)
++		if notice.outcome == "blocked" then
++			if notice.targetUserId == myUserId then
++				return "Your " .. item .. " blocked " .. attacker .. ".", "good"
++			end
++			return attacker .. "'s " .. item .. " blocked an attack.", "info"
++		end
++		return "Your " .. item .. " is active.", "good"
++	elseif kind == "Competition" then
++		local event = labelFor(notice.eventId)
++		if notice.outcome == "announced" then
++			return event .. " is starting soon. Get your child ready!", "info"
++		elseif notice.outcome == "resolved" then
++			local winner = notice.winnerName
++			if not winner or winner == "" then
++				winner = resolveName(notice.winnerUserId)
++			end
++			return winner .. " won the " .. event .. "!", "good"
++		end
++		return event .. " update.", "info"
++	end
++	return "Something happened in the neighbourhood.", "info"
++end
++
++return Format
+diff --git a/src/client/UI/Hud.lua b/src/client/UI/Hud.lua
+new file mode 100644
+index 0000000..a7db673
+--- /dev/null
++++ b/src/client/UI/Hud.lua
+@@ -0,0 +1,223 @@
++--!strict
++-- Top bar: Cash, Menace, current child activity, protection and the
++-- competition banner. All values come from the server snapshot.
++
++local Players = game:GetService("Players")
++local Workspace = game:GetService("Workspace")
++local Util = require(script.Parent.Util)
++local Theme = require(script.Parent.Theme)
++local Format = require(script.Parent.Format)
++
++local Hud = {}
++Hud.__index = Hud
++
++local function makePill(parent: Instance, x: number, color: Color3, caption: string, width: number)
++	local frame = Util.panel({
++		Size = UDim2.fromOffset(width, 80),
++		Position = UDim2.fromOffset(x, 0),
++		Parent = parent,
++	})
++	local accent = Util.create("Frame", {
++		Size = UDim2.fromOffset(6, 44),
++		Position = UDim2.fromOffset(14, 18),
++		BackgroundColor3 = color,
++		BorderSizePixel = 0,
++		Parent = frame,
++	})
++	local accentCorner = Util.corner(3)
++	accentCorner.Parent = accent
++	Util.label({
++		Text = caption,
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(32, 8),
++		Size = UDim2.fromOffset(width - 44, 20),
++		Parent = frame,
++	})
++	local value = Util.label({
++		Text = "0",
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.number,
++		TextColor3 = Theme.Colors.text,
++		Position = UDim2.fromOffset(32, 26),
++		Size = UDim2.fromOffset(width - 44, 46),
++		Parent = frame,
++	})
++	local scale = Util.create("UIScale", { Scale = 1, Parent = value })
++	return value, scale
++end
++
++function Hud.new(parent: Instance, store: any): any
++	local self = setmetatable({}, Hud)
++	self.store = store
++	self.root = Util.create("Frame", {
++		Name = "Hud",
++		BackgroundTransparency = 1,
++		Size = UDim2.new(1, 0, 0, 0),
++		Parent = parent,
++	})
++	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
++	self.menaceValue, self.menaceScale = makePill(self.root, 268, Theme.Colors.menace, "MENACE", 232)
++
++	local activity = Util.panel({
++		Size = UDim2.fromOffset(340, 80),
++		AnchorPoint = Vector2.new(0.5, 0),
++		Position = UDim2.new(0.5, 0, 0, 0),
++		Parent = self.root,
++	})
++	Util.label({
++		Text = "YOUR CHILD",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(16, 8),
++		Size = UDim2.fromOffset(308, 20),
++		Parent = activity,
++	})
++	self.activityValue = Util.label({
++		Text = "Connecting",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		Position = UDim2.fromOffset(16, 28),
++		Size = UDim2.fromOffset(308, 28),
++		Parent = activity,
++	})
++	self.itemValue = Util.label({
++		Text = "No item yet",
++		Font = Theme.Fonts.plain,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(16, 54),
++		Size = UDim2.fromOffset(308, 18),
++		Parent = activity,
++	})
++
++	self.protection = Util.panel({
++		Size = UDim2.fromOffset(280, 80),
++		AnchorPoint = Vector2.new(1, 0),
++		Position = UDim2.new(1, -24, 0, 0),
++		Visible = false,
++		Parent = self.root,
++	})
++	Util.label({
++		Text = "DEFENCE",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(16, 8),
++		Size = UDim2.fromOffset(248, 20),
++		Parent = self.protection,
++	})
++	self.protectionValue = Util.label({
++		Text = "Active",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextColor3 = Theme.Colors.accent,
++		Position = UDim2.fromOffset(16, 32),
++		Size = UDim2.fromOffset(248, 30),
++		Parent = self.protection,
++	})
++
++	self.banner = Util.panel({
++		Size = UDim2.fromOffset(500, 64),
++		AnchorPoint = Vector2.new(0.5, 0),
++		Position = UDim2.new(0.5, 0, 0, 92),
++		BackgroundColor3 = Theme.Colors.raised,
++		Visible = false,
++		Parent = self.root,
++	})
++	self.bannerText = Util.label({
++		Text = "",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		TextColor3 = Theme.Colors.warn,
++		Position = UDim2.fromOffset(16, 0),
++		Size = UDim2.fromOffset(468, 64),
++		Parent = self.banner,
++	})
++
++	self.lastCash = -1
++	self.lastMenace = -1
++	store:subscribe(function(state)
++		self:render(state)
++	end)
++	self:render(store:get())
++	self:startClock()
++	return self
++end
++
++function Hud:pulse(scale: UIScale)
++	scale.Scale = 1.18
++	Util.tween(scale, 0.25, { Scale = 1 })
++end
++
++function Hud:render(state: any)
++	local cash = state.cash or 0
++	local menace = state.menace or 0
++	self.cashValue.Text = Format.number(cash)
++	self.menaceValue.Text = Format.number(menace)
++	if self.lastCash >= 0 and cash ~= self.lastCash then
++		self:pulse(self.cashScale)
++	end
++	if self.lastMenace >= 0 and menace ~= self.lastMenace then
++		self:pulse(self.menaceScale)
++	end
++	self.lastCash = cash
++	self.lastMenace = menace
++
++	if not state.ready then
++		self.activityValue.Text = "Setting up"
++		self.activityValue.TextColor3 = Theme.Colors.dim
++	else
++		self.activityValue.TextColor3 = Theme.Colors.text
++		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
++	end
++	self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
++	self:renderClock(state)
++end
++
++function Hud:renderClock(state: any)
++	local now = Workspace:GetServerTimeNow()
++	local protection = state.protection
++	local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
++	if remaining > 0 then
++		self.protection.Visible = true
++		local kind = protection.kind and Format.title(protection.kind) or "Protected"
++		self.protectionValue.Text = kind .. " · " .. Format.time(remaining)
++	else
++		self.protection.Visible = false
++	end
++
++	local competition = state.competition or { phase = "idle" }
++	if competition.phase == "announced" then
++		local event = Format.title(competition.eventId or competition.typeId)
++		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
++		self.banner.Visible = true
++		self.banner.BackgroundColor3 = Theme.Colors.raised
++		self.bannerText.TextColor3 = Theme.Colors.warn
++		self.bannerText.Text = event .. " starts in " .. Format.time(left)
++	elseif competition.phase == "resolved" then
++		local event = Format.title(competition.eventId or competition.typeId)
++		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
++		local name = winner and winner.DisplayName or "Someone"
++		self.banner.Visible = true
++		self.banner.BackgroundColor3 = Theme.Colors.raised
++		self.bannerText.TextColor3 = Theme.Colors.cash
++		self.bannerText.Text = name .. " won the " .. event
++	else
++		self.banner.Visible = false
++	end
++end
++
++function Hud:startClock()
++	task.spawn(function()
++		while true do
++			task.wait(0.25)
++			self:renderClock(self.store:get())
++		end
++	end)
++end
++
++return Hud
+diff --git a/src/client/UI/Net.lua b/src/client/UI/Net.lua
+new file mode 100644
+index 0000000..538f294
+--- /dev/null
++++ b/src/client/UI/Net.lua
+@@ -0,0 +1,173 @@
++--!strict
++-- Remote adapter. The client sends intent only; the server owns every value.
++-- If GameRemotes is missing the adapter switches to a local fixture server so
++-- the interface can still be demonstrated and checked.
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Config = require(script.Parent.Config)
++
++local Net = {}
++Net.__index = Net
++
++function Net.new(store: any): any
++	local self = setmetatable({}, Net)
++	self.store = store
++	self.player = Players.LocalPlayer
++	self.userId = self.player.UserId
++	self.pending = {}
++	self.pendingKeys = {}
++	self.noticeListeners = {}
++	self.counter = 0
++	self.fixture = false
++	self.connected = false
++	return self
++end
++
++function Net:nextRequestId(): string
++	self.counter += 1
++	local id = string.format("ui%d-%d-%d", self.userId, self.counter, math.floor(os.clock() * 1000))
++	return id:sub(1, 64)
++end
++
++local function pendingKey(action: string, fields: { [string]: any }): string
++	return string.format("%s|%s|%s", action, tostring(fields.itemId), tostring(fields.targetUserId))
++end
++
++function Net:isPending(action: string, fields: { [string]: any }?): boolean
++	if not fields then
++		return false
++	end
++	return self.pendingKeys[pendingKey(action, fields)] == true
++end
++
++-- Sends an action. callback(ok, code) runs once, on success, rejection or timeout.
++function Net:request(
++	action: string,
++	fields: { [string]: any }?,
++	callback: ((boolean, string?) -> ())?
++): string?
++	local payloadFields = fields or {}
++	local key = pendingKey(action, payloadFields)
++	if self.pendingKeys[key] then
++		if callback then
++			callback(false, "DUPLICATE")
++		end
++		return nil
++	end
++	local requestId = self:nextRequestId()
++	local payload: { [string]: any } = { requestId = requestId, action = action }
++	for name, value in payloadFields do
++		payload[name] = value
++	end
++	self.pending[requestId] = {
++		action = action,
++		key = key,
++		callback = callback,
++		startedAt = os.clock(),
++	}
++	self.pendingKeys[key] = true
++	if self.fixture then
++		self.fixtureSim:handle(action, payloadFields, requestId)
++	else
++		self.actionRequest:FireServer(payload)
++	end
++	return requestId
++end
++
++function Net:resolve(requestId: string, ok: boolean, code: string?)
++	local entry = self.pending[requestId]
++	if not entry then
++		return
++	end
++	self.pending[requestId] = nil
++	self.pendingKeys[entry.key] = nil
++	if entry.callback then
++		local success, err = pcall(entry.callback, ok == true, code)
++		if not success then
++			warn("[UI] request callback failed: " .. tostring(err))
++		end
++	end
++end
++
++function Net:dispatchNotice(notice: any)
++	if type(notice) ~= "table" then
++		return
++	end
++	for _, listener in table.clone(self.noticeListeners) do
++		local ok, err = pcall(listener, notice)
++		if not ok then
++			warn("[UI] notice listener failed: " .. tostring(err))
++		end
++	end
++end
++
++function Net:onNotice(listener: (any) -> ()): () -> ()
++	table.insert(self.noticeListeners, listener)
++	return function()
++		local index = table.find(self.noticeListeners, listener)
++		if index then
++			table.remove(self.noticeListeners, index)
++		end
++	end
++end
++
++function Net:sync()
++	self:request("Sync", {}, nil)
++end
++
++function Net:watchTimeouts()
++	task.spawn(function()
++		while true do
++			task.wait(1)
++			local now = os.clock()
++			local expired: { string } = {}
++			for requestId, entry in self.pending do
++				if now - entry.startedAt > Config.RequestTimeout then
++					table.insert(expired, requestId)
++				end
++			end
++			for _, requestId in expired do
++				self:resolve(requestId, false, nil)
++			end
++		end
++	end)
++end
++
++function Net:start()
++	self:watchTimeouts()
++	local remotes = ReplicatedStorage:WaitForChild("GameRemotes", 15)
++	if not remotes then
++		self.fixture = true
++		local Fixtures = require(script.Parent.Fixtures)
++		self.fixtureSim = Fixtures.new(self)
++		self.fixtureSim:start()
++		return
++	end
++	local names = { "ActionRequest", "ActionResult", "StateUpdate", "Notice" }
++	local found: { [string]: Instance } = {}
++	for _, name in names do
++		local remote = remotes:WaitForChild(name, 10)
++		if not remote then
++			warn("[UI] GameRemotes is missing " .. name .. "; interface stays read-only")
++			return
++		end
++		found[name] = remote
++	end
++	self.actionRequest = found.ActionRequest
++	found.ActionResult.OnClientEvent:Connect(function(result: any)
++		if type(result) == "table" and type(result.requestId) == "string" then
++			self:resolve(result.requestId, result.ok == true, type(result.code) == "string" and result.code or nil)
++		end
++	end)
++	found.StateUpdate.OnClientEvent:Connect(function(snapshot: any)
++		self.store:apply(snapshot)
++	end)
++	found.Notice.OnClientEvent:Connect(function(notice: any)
++		self:dispatchNotice(notice)
++	end)
++	self.connected = true
++	self:sync()
++end
++
++return Net
+diff --git a/src/client/UI/Notices.lua b/src/client/UI/Notices.lua
+new file mode 100644
+index 0000000..0cd0446
+--- /dev/null
++++ b/src/client/UI/Notices.lua
+@@ -0,0 +1,230 @@
++--!strict
++-- Action feedback: a toast for request results, a feed for neighbourhood
++-- notices, and a large alert when the local player's child is hit.
++
++local Players = game:GetService("Players")
++local TweenService = game:GetService("TweenService")
++local Util = require(script.Parent.Util)
++local Theme = require(script.Parent.Theme)
++local Format = require(script.Parent.Format)
++local Config = require(script.Parent.Config)
++
++local Notices = {}
++Notices.__index = Notices
++
++local TONE_COLORS = {
++	good = Theme.Colors.good,
++	bad = Theme.Colors.danger,
++	warn = Theme.Colors.warn,
++	info = Theme.Colors.accent,
++}
++
++function Notices.new(parent: Instance, net: any, userId: number): any
++	local self = setmetatable({}, Notices)
++	self.net = net
++	self.userId = userId
++	self.catalog = nil
++	self.cards = {}
++
++	self.feed = Util.create("Frame", {
++		Name = "NoticeFeed",
++		BackgroundTransparency = 1,
++		AnchorPoint = Vector2.new(1, 0),
++		Position = UDim2.new(1, -24, 0, 96),
++		Size = UDim2.fromOffset(360, 0),
++		AutomaticSize = Enum.AutomaticSize.Y,
++		Parent = parent,
++	})
++	Util.create("UIListLayout", {
++		Padding = UDim.new(0, 8),
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = self.feed,
++	})
++
++	self.alertFrame = Util.panel({
++		Name = "VictimAlert",
++		Size = UDim2.fromOffset(640, 96),
++		AnchorPoint = Vector2.new(0.5, 0),
++		Position = UDim2.new(0.5, 0, 0, 172),
++		BackgroundColor3 = Theme.Colors.panel,
++		Visible = false,
++		Parent = parent,
++	})
++	local alertStroke = self.alertFrame:FindFirstChildOfClass("UIStroke")
++	if alertStroke then
++		alertStroke.Color = Theme.Colors.danger
++		alertStroke.Thickness = 3
++	end
++	self.alertText = Util.label({
++		Text = "",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextWrapped = true,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		Position = UDim2.fromOffset(24, 0),
++		Size = UDim2.fromOffset(592, 96),
++		Parent = self.alertFrame,
++	})
++
++	self.toastFrame = Util.panel({
++		Name = "Toast",
++		Size = UDim2.fromOffset(620, 58),
++		AnchorPoint = Vector2.new(0.5, 1),
++		Position = UDim2.new(0.5, 0, 1, -170),
++		BackgroundColor3 = Theme.Colors.raised,
++		Visible = false,
++		Parent = parent,
++	})
++	self.toastText = Util.label({
++		Text = "",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.body,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		TextTruncate = Enum.TextTruncate.AtEnd,
++		Position = UDim2.fromOffset(16, 0),
++		Size = UDim2.fromOffset(588, 58),
++		Parent = self.toastFrame,
++	})
++	self.toastToken = 0
++
++	net:onNotice(function(notice)
++		self:handleNotice(notice)
++	end)
++	return self
++end
++
++function Notices:setCatalog(catalog: any)
++	self.catalog = catalog
++end
++
++function Notices:resolveName(userId: number?): string
++	if type(userId) ~= "number" then
++		return "A neighbour"
++	end
++	local player = Players:GetPlayerByUserId(userId)
++	if player then
++		return player.DisplayName
++	end
++	return "A neighbour"
++end
++
++function Notices:labelFor(id: string?): string
++	if type(id) ~= "string" then
++		return "item"
++	end
++	if self.catalog and self.catalog.byId[id] then
++		return self.catalog.byId[id].label
++	end
++	return Format.title(id)
++end
++
++function Notices:toast(message: string, tone: string?)
++	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
++	self.toastToken += 1
++	local token = self.toastToken
++	self.toastText.Text = message
++	self.toastText.TextColor3 = color
++	self.toastFrame.Visible = true
++	self.toastFrame.Position = UDim2.new(0.5, 0, 1, -150)
++	Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 1, -170) })
++	task.delay(Config.ToastSeconds, function()
++		if self.toastToken ~= token then
++			return
++		end
++		Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 1, -150) })
++		task.delay(0.22, function()
++			if self.toastToken == token then
++				self.toastFrame.Visible = false
++			end
++		end)
++	end)
++end
++
++function Notices:feed(message: string, tone: string?)
++	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
++	local card = Util.panel({
++		Size = UDim2.fromOffset(360, 0),
++		AutomaticSize = Enum.AutomaticSize.Y,
++		BackgroundColor3 = Theme.Colors.panel,
++		Parent = self.feed,
++	})
++	local bar = Util.create("Frame", {
++		Size = UDim2.new(0, 6, 1, -16),
++		Position = UDim2.fromOffset(10, 8),
++		BackgroundColor3 = color,
++		BorderSizePixel = 0,
++		Parent = card,
++	})
++	local barCorner = Util.corner(3)
++	barCorner.Parent = bar
++	Util.label({
++		Text = message,
++		Font = Theme.Fonts.body,
++		TextSize = Theme.Text.body,
++		TextWrapped = true,
++		Position = UDim2.fromOffset(28, 12),
++		Size = UDim2.new(1, -44, 0, 0),
++		AutomaticSize = Enum.AutomaticSize.Y,
++		Parent = card,
++	})
++	local padding = Util.create("UIPadding", {
++		PaddingBottom = UDim.new(0, 12),
++		Parent = card,
++	})
++	padding.PaddingBottom = UDim.new(0, 12)
++
++	table.insert(self.cards, card)
++	while #self.cards > Config.MaxFeedNotices do
++		local oldest = table.remove(self.cards, 1)
++		if oldest then
++			oldest:Destroy()
++		end
++	end
++
++	task.delay(Config.NoticeSeconds, function()
++		if not card.Parent then
++			return
++		end
++		card.BackgroundTransparency = 0
++		local index = table.find(self.cards, card)
++		if index then
++			table.remove(self.cards, index)
++		end
++		local tween = TweenService:Create(card, TweenInfo.new(0.25), { BackgroundTransparency = 1 })
++		tween:Play()
++		task.delay(0.3, function()
++			card:Destroy()
++		end)
++	end)
++end
++
++function Notices:alert(message: string, tone: string?)
++	local color = TONE_COLORS[tone or "bad"] or Theme.Colors.danger
++	self.alertText.Text = message
++	self.alertText.TextColor3 = color
++	self.alertFrame.Visible = true
++	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 152)
++	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 172) })
++	self.alertToken = (self.alertToken or 0) + 1
++	local token = self.alertToken
++	task.delay(Config.NoticeWideSeconds, function()
++		if self.alertToken ~= token then
++			return
++		end
++		self.alertFrame.Visible = false
++	end)
++end
++
++function Notices:handleNotice(notice: any)
++	local text, tone = Format.noticeText(notice, self.userId, function(userId)
++		return self:resolveName(userId)
++	end, function(id)
++		return self:labelFor(id)
++	end)
++	if notice.kind == "Sabotage" and notice.targetUserId == self.userId and notice.attackerUserId ~= self.userId then
++		self:alert(text, tone)
++	end
++	self:feed(text, tone)
++end
++
++return Notices
+diff --git a/src/client/UI/Shop.lua b/src/client/UI/Shop.lua
+new file mode 100644
+index 0000000..83c4122
+--- /dev/null
++++ b/src/client/UI/Shop.lua
+@@ -0,0 +1,433 @@
++--!strict
++-- Item, sabotage-charge and defence shop. The client only requests a purchase;
++-- prices and balances are rendered from Catalog and the server snapshot.
++
++local Util = require(script.Parent.Util)
++local Theme = require(script.Parent.Theme)
++local Format = require(script.Parent.Format)
++
++local Shop = {}
++Shop.__index = Shop
++
++local TABS = {
++	{ kind = "item", label = "Items" },
++	{ kind = "sabotage", label = "Sabotage" },
++	{ kind = "defence", label = "Defence" },
++}
++
++local ACTION_FOR_KIND = {
++	item = "BuyItem",
++	sabotage = "BuyCharge",
++	defence = "BuyDefence",
++}
++
++function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> ()): any
++	local self = setmetatable({}, Shop)
++	self.store = store
++	self.net = net
++	self.onResult = onResult
++	self.catalog = nil
++	self.tab = "item"
++	self.cards = {}
++	self.tabButtons = {}
++	self.isOpen = false
++
++	self.root = Util.create("Frame", {
++		Name = "ShopLayer",
++		BackgroundTransparency = 1,
++		Size = UDim2.fromScale(1, 1),
++		Visible = false,
++		Parent = parent,
++	})
++	self.scrim = Util.create("TextButton", {
++		Name = "Scrim",
++		BackgroundColor3 = Theme.Colors.bg,
++		BackgroundTransparency = 0.4,
++		BorderSizePixel = 0,
++		Text = "",
++		AutoButtonColor = false,
++		Size = UDim2.fromScale(1, 1),
++		Parent = self.root,
++	})
++	self.scrim.Activated:Connect(function()
++		self:close()
++	end)
++
++	self.panel = Util.panel({
++		Name = "Panel",
++		Size = UDim2.fromOffset(960, 620),
++		AnchorPoint = Vector2.new(0.5, 0.5),
++		Position = UDim2.new(0.5, 0, 0.5, 0),
++		BackgroundColor3 = Theme.Colors.panel,
++		Parent = self.root,
++	})
++	self.panelScale = Util.create("UIScale", { Scale = 1, Parent = self.panel })
++
++	Util.label({
++		Text = "SHOP",
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.title,
++		Position = UDim2.fromOffset(28, 18),
++		Size = UDim2.fromOffset(300, 38),
++		Parent = self.panel,
++	})
++	Util.label({
++		Text = "Spend Cash on your child. Spend Menace on your neighbours.",
++		Font = Theme.Fonts.plain,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(28, 54),
++		Size = UDim2.fromOffset(520, 20),
++		Parent = self.panel,
++	})
++
++	self.cashLabel = Util.label({
++		Text = "0 Cash",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextColor3 = Theme.Colors.cash,
++		TextXAlignment = Enum.TextXAlignment.Right,
++		Position = UDim2.fromOffset(600, 20),
++		Size = UDim2.fromOffset(240, 30),
++		Parent = self.panel,
++	})
++	self.menaceLabel = Util.label({
++		Text = "0 Menace",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextColor3 = Theme.Colors.menace,
++		TextXAlignment = Enum.TextXAlignment.Right,
++		Position = UDim2.fromOffset(600, 52),
++		Size = UDim2.fromOffset(240, 24),
++		Parent = self.panel,
++	})
++
++	local close = Util.button({
++		Text = "X",
++		Size = UDim2.fromOffset(64, 64),
++		Position = UDim2.new(1, -88, 0, 18),
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.header,
++		BackgroundColor3 = Theme.Colors.raised,
++		Parent = self.panel,
++	})
++	close.Activated:Connect(function()
++		self:close()
++	end)
++
++	local tabsFrame = Util.create("Frame", {
++		BackgroundTransparency = 1,
++		Position = UDim2.fromOffset(28, 88),
++		Size = UDim2.fromOffset(600, 60),
++		Parent = self.panel,
++	})
++	Util.create("UIListLayout", {
++		FillDirection = Enum.FillDirection.Horizontal,
++		Padding = UDim.new(0, 10),
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = tabsFrame,
++	})
++	for index, tab in TABS do
++		local button = Util.button({
++			Text = tab.label,
++			Size = UDim2.fromOffset(160, 60),
++			LayoutOrder = index,
++			TextSize = Theme.Text.body,
++			BackgroundColor3 = Theme.Colors.raised,
++			Parent = tabsFrame,
++		})
++		button.Activated:Connect(function()
++			self:setTab(tab.kind)
++		end)
++		self.tabButtons[tab.kind] = button
++	end
++
++	self.scroll = Util.create("ScrollingFrame", {
++		Name = "Grid",
++		BackgroundTransparency = 1,
++		BorderSizePixel = 0,
++		Position = UDim2.fromOffset(28, 164),
++		Size = UDim2.new(1, -56, 1, -236),
++		CanvasSize = UDim2.new(),
++		AutomaticCanvasSize = Enum.AutomaticSize.Y,
++		ScrollBarThickness = 8,
++		ScrollBarImageColor3 = Theme.Colors.stroke,
++		ScrollingDirection = Enum.ScrollingDirection.Y,
++		Parent = self.panel,
++	})
++	Util.create("UIGridLayout", {
++		CellSize = UDim2.fromOffset(288, 190),
++		CellPadding = UDim2.fromOffset(12, 12),
++		FillDirection = Enum.FillDirection.Horizontal,
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = self.scroll,
++	})
++
++	self.footer = Util.label({
++		Text = "",
++		Font = Theme.Fonts.body,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.new(0, 28, 1, -60),
++		Size = UDim2.new(1, -56, 0, 24),
++		Parent = self.panel,
++	})
++	self.sourceNote = Util.label({
++		Text = "",
++		Font = Theme.Fonts.plain,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.faint,
++		TextXAlignment = Enum.TextXAlignment.Right,
++		Position = UDim2.new(0, 28, 1, -34),
++		Size = UDim2.new(1, -56, 0, 20),
++		Parent = self.panel,
++	})
++
++	self.storeSubscription = store:subscribe(function()
++		self:refresh()
++	end)
++	self:renderPlaceholder("Waiting for the catalog from the server...")
++	return self
++end
++
++function Shop:setCatalog(catalog: any)
++	self.catalog = catalog
++	self:setTab(self.tab)
++	if catalog.source == "integration" then
++		self.sourceNote.Text = "Live catalog"
++	elseif catalog.source == "fixture" then
++		self.sourceNote.Text = "Fixture data. No server connected."
++	else
++		self.sourceNote.Text = "Catalog not published yet. Prices are unavailable."
++	end
++	self:refresh()
++end
++
++function Shop:setTab(kind: string)
++	self.tab = kind
++	for tabKind, button in self.tabButtons do
++		button.BackgroundColor3 = tabKind == kind and Theme.Colors.accent or Theme.Colors.raised
++		button.TextColor3 = tabKind == kind and Theme.Colors.bg or Theme.Colors.text
++	end
++	self:rebuild()
++end
++
++function Shop:renderPlaceholder(text: string)
++	Util.clear(self.scroll)
++	Util.label({
++		Text = text,
++		Font = Theme.Fonts.body,
++		TextSize = Theme.Text.body,
++		TextColor3 = Theme.Colors.dim,
++		TextWrapped = true,
++		Size = UDim2.fromOffset(600, 60),
++		Parent = self.scroll,
++	})
++end
++
++function Shop:rebuild()
++	self.cards = {}
++	if not self.catalog then
++		self:renderPlaceholder("Waiting for the catalog from the server...")
++		return
++	end
++	Util.clear(self.scroll)
++	local entries = self.catalog.groups[self.tab] or {}
++	for index, entry in entries do
++		local card = Util.panel({
++			Size = UDim2.fromOffset(288, 190),
++			LayoutOrder = index,
++			BackgroundColor3 = Theme.Colors.raised,
++			Parent = self.scroll,
++		})
++		Util.label({
++			Text = entry.label,
++			Font = Theme.Fonts.header,
++			TextSize = Theme.Text.header,
++			TextTruncate = Enum.TextTruncate.AtEnd,
++			Position = UDim2.fromOffset(14, 10),
++			Size = UDim2.fromOffset(260, 28),
++			Parent = card,
++		})
++		Util.label({
++			Text = entry.description ~= "" and entry.description or "Effect set by the server.",
++			Font = Theme.Fonts.plain,
++			TextSize = Theme.Text.small,
++			TextColor3 = Theme.Colors.dim,
++			TextWrapped = true,
++			TextTruncate = Enum.TextTruncate.AtEnd,
++			TextYAlignment = Enum.TextYAlignment.Top,
++			Position = UDim2.fromOffset(14, 40),
++			Size = UDim2.fromOffset(260, 52),
++			Parent = card,
++		})
++		local status = Util.label({
++			Text = "",
++			Font = Theme.Fonts.body,
++			TextSize = Theme.Text.small,
++			TextColor3 = Theme.Colors.dim,
++			Position = UDim2.fromOffset(14, 94),
++			Size = UDim2.fromOffset(260, 20),
++			Parent = card,
++		})
++		local button = Util.button({
++			Text = "Buy",
++			Size = UDim2.fromOffset(260, 56),
++			Position = UDim2.fromOffset(14, 120),
++			TextSize = Theme.Text.body,
++			BackgroundColor3 = Theme.Colors.accent,
++			TextColor3 = Theme.Colors.bg,
++			Parent = card,
++		})
++		local record = {
++			entry = entry,
++			button = button,
++			status = status,
++		}
++		button.Activated:Connect(function()
++			self:buy(record)
++		end)
++		self.cards[entry.id] = record
++	end
++	self:refresh()
++end
++
++function Shop:isAffordable(entry: any, state: any): (boolean, string)
++	local cash = state.cash or 0
++	local menace = state.menace or 0
++	local costCash = tonumber(entry.costCash)
++	local costMenace = tonumber(entry.costMenace)
++	if costCash == nil and costMenace == nil then
++		return false, "Price pending"
++	end
++	if costCash and cash < costCash then
++		return false, Format.number(costCash - cash) .. " Cash short"
++	end
++	if costMenace and menace < costMenace then
++		return false, Format.number(costMenace - menace) .. " Menace short"
++	end
++	return true, ""
++end
++
++function Shop:refresh()
++	local state = self.store:get()
++	self.cashLabel.Text = Format.number(state.cash) .. " Cash"
++	self.menaceLabel.Text = Format.number(state.menace) .. " Menace"
++	for id, record in self.cards do
++		local entry = record.entry
++		local button = record.button
++		local status = record.status
++		local pending = self.net:isPending(ACTION_FOR_KIND[entry.kind] or "", { itemId = id })
++		local enabled = state.ready == true and not pending
++		local buttonText = "Buy"
++		local statusText = Format.cost(entry)
++		local statusColor = Theme.Colors.dim
++		local buttonColor = Theme.Colors.accent
++		local buttonTextColor = Theme.Colors.bg
++
++		if not state.ready then
++			statusText = "Connecting..."
++			enabled = false
++		elseif entry.kind == "item" and self.store:owns(id) then
++			statusText = "Owned. Active item."
++			statusColor = Theme.Colors.cash
++			buttonText = "Owned"
++			enabled = false
++			buttonColor = Theme.Colors.raised
++			buttonTextColor = Theme.Colors.dim
++		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
++			statusText = "Starter trick. Always free."
++			statusColor = Theme.Colors.warn
++			buttonText = "No purchase needed"
++			enabled = false
++			buttonColor = Theme.Colors.raised
++			buttonTextColor = Theme.Colors.dim
++		else
++			local charges = self.store:charges(id)
++			if entry.kind == "sabotage" then
++				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
++			end
++			local affordable, shortfall = self:isAffordable(entry, state)
++			if not affordable then
++				enabled = false
++				statusText = shortfall
++				statusColor = Theme.Colors.warn
++				buttonText = "Need more"
++				buttonColor = Theme.Colors.raised
++				buttonTextColor = Theme.Colors.dim
++			end
++		end
++		if pending then
++			buttonText = "Sending..."
++			enabled = false
++		end
++		button.Text = buttonText
++		button.Active = enabled
++		button.AutoButtonColor = false
++		button.BackgroundColor3 = buttonColor
++		button.TextColor3 = buttonTextColor
++		button.BackgroundTransparency = enabled and 0 or 0.25
++		status.Text = statusText
++		status.TextColor3 = statusColor
++	end
++end
++
++function Shop:buy(record: any)
++	local entry = record.entry
++	local action = ACTION_FOR_KIND[entry.kind]
++	if not action then
++		return
++	end
++	if not self.store:isReady() then
++		self:showResult(false, "NOT_READY", action)
++		return
++	end
++	self.net:request(action, { itemId = entry.id }, function(ok, code)
++		self:showResult(ok, code, action)
++		self:refresh()
++	end)
++	self:refresh()
++end
++
++function Shop:showResult(ok: boolean, code: string?, action: string)
++	local message, tone = Format.codeMessage(ok and "OK" or code, action)
++	self.footer.Text = message
++	self.footer.TextColor3 = tone == "good" and Theme.Colors.good or Theme.Colors.danger
++	if self.onResult then
++		self.onResult(message, tone)
++	end
++end
++
++function Shop:open()
++	if self.isOpen then
++		return
++	end
++	self.isOpen = true
++	self.root.Visible = true
++	self.panelScale.Scale = 0.94
++	Util.tween(self.panelScale, 0.18, { Scale = 1 })
++	self:refresh()
++end
++
++function Shop:close()
++	if not self.isOpen then
++		return
++	end
++	self.isOpen = false
++	Util.tween(self.panelScale, 0.14, { Scale = 0.94 })
++	task.delay(0.15, function()
++		if not self.isOpen then
++			self.root.Visible = false
++		end
++	end)
++end
++
++function Shop:toggle()
++	if self.isOpen then
++		self:close()
++	else
++		self:open()
++	end
++end
++
++return Shop
+diff --git a/src/client/UI/StateStore.lua b/src/client/UI/StateStore.lua
+new file mode 100644
+index 0000000..6de325e
+--- /dev/null
++++ b/src/client/UI/StateStore.lua
+@@ -0,0 +1,176 @@
++--!strict
++-- Holds the latest server snapshot. Pure Lua: no Roblox services, so it can be
++-- unit-tested with the Luau CLI.
++--
++-- Contract rules enforced here:
++--  * revisions increase per client, and stale snapshots are ignored
++--  * a pre-ready snapshot has ready=false, zero balances and empty maps
++
++local StateStore = {}
++StateStore.__index = StateStore
++
++export type Protection = { kind: string?, endsAt: number? }
++
++export type Competition = {
++	eventId: string?,
++	typeId: string?,
++	phase: string,
++	endsAt: number?,
++	winnerUserId: number?,
++}
++
++export type State = {
++	revision: number,
++	ready: boolean,
++	plotId: number?,
++	cash: number,
++	menace: number,
++	ownedItems: { [string]: boolean },
++	sabotageCharges: { [string]: number },
++	activityId: string?,
++	activeItemId: string?,
++	protection: Protection?,
++	competition: Competition,
++}
++
++local function cleanBooleanMap(source: any): { [string]: boolean }
++	local result: { [string]: boolean } = {}
++	if type(source) ~= "table" then
++		return result
++	end
++	for key, value in source do
++		if type(key) == "string" and value == true then
++			result[key] = true
++		end
++	end
++	return result
++end
++
++local function cleanCountMap(source: any): { [string]: number }
++	local result: { [string]: number } = {}
++	if type(source) ~= "table" then
++		return result
++	end
++	for key, value in source do
++		local count = tonumber(value)
++		if type(key) == "string" and count and count > 0 then
++			result[key] = math.floor(count)
++		end
++	end
++	return result
++end
++
++local function normalize(snapshot: any): State
++	local revision = tonumber(snapshot.revision) or 0
++	local state: State = {
++		revision = revision,
++		ready = snapshot.ready == true,
++		cash = math.max(0, math.floor(tonumber(snapshot.cash) or 0)),
++		menace = math.max(0, math.floor(tonumber(snapshot.menace) or 0)),
++		ownedItems = cleanBooleanMap(snapshot.ownedItems),
++		sabotageCharges = cleanCountMap(snapshot.sabotageCharges),
++		competition = { phase = "idle" },
++	}
++	local plotId = tonumber(snapshot.plotId)
++	if plotId then
++		state.plotId = math.floor(plotId)
++	end
++	if type(snapshot.activityId) == "string" then
++		state.activityId = snapshot.activityId
++	end
++	if type(snapshot.activeItemId) == "string" then
++		state.activeItemId = snapshot.activeItemId
++	end
++	if type(snapshot.protection) == "table" then
++		local endsAt = tonumber(snapshot.protection.endsAt)
++		if endsAt then
++			state.protection = {
++				kind = type(snapshot.protection.kind) == "string" and snapshot.protection.kind or nil,
++				endsAt = endsAt,
++			}
++		end
++	end
++	if type(snapshot.competition) == "table" then
++		local phase = snapshot.competition.phase
++		if phase == "idle" or phase == "announced" or phase == "resolved" then
++			state.competition = {
++				phase = phase,
++				eventId = type(snapshot.competition.eventId) == "string" and snapshot.competition.eventId or nil,
++				typeId = type(snapshot.competition.typeId) == "string" and snapshot.competition.typeId or nil,
++				endsAt = tonumber(snapshot.competition.endsAt),
++				winnerUserId = tonumber(snapshot.competition.winnerUserId),
++			}
++		end
++	end
++	return state
++end
++
++function StateStore.new(): any
++	local self = setmetatable({}, StateStore)
++	self.revision = -1
++	self.state = normalize({ revision = -1 })
++	self.listeners = {}
++	return self
++end
++
++-- Returns true when the snapshot was accepted.
++function StateStore:apply(snapshot: any): boolean
++	if type(snapshot) ~= "table" then
++		return false
++	end
++	local revision = tonumber(snapshot.revision)
++	if not revision or revision <= self.revision then
++		return false
++	end
++	self.revision = revision
++	self.state = normalize(snapshot)
++	for _, listener in table.clone(self.listeners) do
++		local ok, err = pcall(listener, self.state)
++		if not ok then
++			warn("[UI] state listener failed: " .. tostring(err))
++		end
++	end
++	return true
++end
++
++function StateStore:get(): State
++	return self.state
++end
++
++function StateStore:isReady(): boolean
++	return self.state.ready == true
++end
++
++function StateStore:subscribe(listener: (State) -> ()): () -> ()
++	table.insert(self.listeners, listener)
++	return function()
++		local index = table.find(self.listeners, listener)
++		if index then
++			table.remove(self.listeners, index)
++		end
++	end
++end
++
++function StateStore:protectionRemaining(now: number): number
++	local protection = self.state.protection
++	if not protection or not protection.endsAt then
++		return 0
++	end
++	return math.max(0, protection.endsAt - now)
++end
++
++function StateStore:charges(itemId: string?): number
++	if type(itemId) ~= "string" then
++		return 0
++	end
++	return self.state.sabotageCharges[itemId] or 0
++end
++
++function StateStore:owns(itemId: string?): boolean
++	if type(itemId) ~= "string" then
++		return false
++	end
++	return self.state.ownedItems[itemId] == true
++end
++
++return StateStore
+diff --git a/src/client/UI/Targeting.lua b/src/client/UI/Targeting.lua
+new file mode 100644
+index 0000000..525f8d6
+--- /dev/null
++++ b/src/client/UI/Targeting.lua
+@@ -0,0 +1,562 @@
++--!strict
++-- Sabotage panel: pick a neighbour's child in range, pick a trick, confirm.
++-- The client never decides the outcome; Multiplayer validates and resolves.
++
++local Players = game:GetService("Players")
++local Workspace = game:GetService("Workspace")
++local UserInputService = game:GetService("UserInputService")
++
++local Util = require(script.Parent.Util)
++local Theme = require(script.Parent.Theme)
++local Format = require(script.Parent.Format)
++local Config = require(script.Parent.Config)
++local Targets = require(script.Parent.Targets)
++
++local Targeting = {}
++Targeting.__index = Targeting
++
++function Targeting.new(parent: Instance, store: any, net: any, onResult: (string, string) -> ()): any
++	local self = setmetatable({}, Targeting)
++	self.store = store
++	self.net = net
++	self.onResult = onResult
++	self.catalog = nil
++	self.isOpen = false
++	self.selectedUserId = nil
++	self.selectedItemId = nil
++	self.rows = {}
++	self.chips = {}
++	self.labels = {}
++	self.cooldownUntil = 0
++	self.targets = {}
++
++	self.root = Util.create("Frame", {
++		Name = "SabotageLayer",
++		BackgroundTransparency = 1,
++		Size = UDim2.fromScale(1, 1),
++		Visible = false,
++		Parent = parent,
++	})
++	self.panel = Util.panel({
++		Size = UDim2.fromOffset(480, 600),
++		AnchorPoint = Vector2.new(1, 0.5),
++		Position = UDim2.new(1, -24, 0.5, 0),
++		BackgroundColor3 = Theme.Colors.panel,
++		Parent = self.root,
++	})
++	self.panelScale = Util.create("UIScale", { Scale = 1, Parent = self.panel })
++
++	Util.label({
++		Text = "SABOTAGE",
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.title,
++		TextColor3 = Theme.Colors.menace,
++		Position = UDim2.fromOffset(20, 14),
++		Size = UDim2.fromOffset(300, 38),
++		Parent = self.panel,
++	})
++	local close = Util.button({
++		Text = "X",
++		Size = UDim2.fromOffset(56, 56),
++		Position = UDim2.new(1, -72, 0, 12),
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.body,
++		BackgroundColor3 = Theme.Colors.raised,
++		Parent = self.panel,
++	})
++	close.Activated:Connect(function()
++		self:close()
++	end)
++	Util.label({
++		Text = "Pick a neighbour's child in range, then pick a trick.",
++		Font = Theme.Fonts.plain,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(20, 56),
++		Size = UDim2.fromOffset(440, 20),
++		Parent = self.panel,
++	})
++
++	self.targetScroll = Util.create("ScrollingFrame", {
++		BackgroundTransparency = 1,
++		BorderSizePixel = 0,
++		Position = UDim2.fromOffset(20, 84),
++		Size = UDim2.fromOffset(440, 228),
++		CanvasSize = UDim2.new(),
++		AutomaticCanvasSize = Enum.AutomaticSize.Y,
++		ScrollBarThickness = 6,
++		ScrollBarImageColor3 = Theme.Colors.stroke,
++		Parent = self.panel,
++	})
++	Util.create("UIListLayout", {
++		Padding = UDim.new(0, 8),
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = self.targetScroll,
++	})
++
++	Util.label({
++		Text = "TRICK",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(20, 318),
++		Size = UDim2.fromOffset(200, 20),
++		Parent = self.panel,
++	})
++	self.itemScroll = Util.create("ScrollingFrame", {
++		BackgroundTransparency = 1,
++		BorderSizePixel = 0,
++		Position = UDim2.fromOffset(20, 342),
++		Size = UDim2.fromOffset(440, 136),
++		CanvasSize = UDim2.new(),
++		AutomaticCanvasSize = Enum.AutomaticSize.Y,
++		ScrollBarThickness = 6,
++		ScrollBarImageColor3 = Theme.Colors.stroke,
++		Parent = self.panel,
++	})
++	Util.create("UIGridLayout", {
++		CellSize = UDim2.fromOffset(141, 64),
++		CellPadding = UDim2.fromOffset(8, 8),
++		FillDirection = Enum.FillDirection.Horizontal,
++		SortOrder = Enum.SortOrder.LayoutOrder,
++		Parent = self.itemScroll,
++	})
++
++	self.status = Util.label({
++		Text = "Move near a neighbour's child.",
++		Font = Theme.Fonts.body,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(20, 484),
++		Size = UDim2.fromOffset(440, 24),
++		Parent = self.panel,
++	})
++
++	self.confirm = Util.button({
++		Text = "Pick a target",
++		Size = UDim2.fromOffset(440, 72),
++		Position = UDim2.fromOffset(20, 512),
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		BackgroundColor3 = Theme.Colors.raised,
++		Parent = self.panel,
++	})
++	self.confirm.Activated:Connect(function()
++		self:send()
++	end)
++
++	store:subscribe(function()
++		self:refreshChips()
++	end)
++	self:startLoop()
++	self:bindWorldClicks()
++	return self
++end
++
++function Targeting:setCatalog(catalog: any)
++	self.catalog = catalog
++	self:buildChips()
++end
++
++function Targeting:buildChips()
++	Util.clear(self.itemScroll)
++	self.chips = {}
++	if not self.catalog then
++		return
++	end
++	local entries = self.catalog.groups.sabotage or {}
++	for index, entry in entries do
++		local chip = Util.button({
++			Text = "",
++			Size = UDim2.fromOffset(141, 64),
++			LayoutOrder = index,
++			BackgroundColor3 = Theme.Colors.raised,
++			Parent = self.itemScroll,
++		})
++		local name = Util.label({
++			Text = entry.label,
++			Font = Theme.Fonts.body,
++			TextSize = Theme.Text.small,
++			TextTruncate = Enum.TextTruncate.AtEnd,
++			Position = UDim2.fromOffset(8, 6),
++			Size = UDim2.fromOffset(125, 20),
++			Parent = chip,
++		})
++		local count = Util.label({
++			Text = "Free",
++			Font = Theme.Fonts.plain,
++			TextSize = Theme.Text.small,
++			TextColor3 = Theme.Colors.dim,
++			Position = UDim2.fromOffset(8, 28),
++			Size = UDim2.fromOffset(125, 18),
++			Parent = chip,
++		})
++		chip.Activated:Connect(function()
++			self:selectItem(entry.id)
++		end)
++		self.chips[entry.id] = { button = chip, name = name, count = count, entry = entry }
++	end
++	self:refreshChips()
++end
++
++function Targeting:refreshChips()
++	for id, chip in self.chips do
++		local charges = self.store:charges(id)
++		local free = id == "suspicious_candy"
++		local available = free or charges > 0
++		chip.count.Text = free and "Starter · free" or ("Charges: " .. tostring(charges))
++		chip.count.TextColor3 = available and Theme.Colors.dim or Theme.Colors.warn
++		local selected = self.selectedItemId == id
++		chip.button.BackgroundColor3 = selected and Theme.Colors.menace or Theme.Colors.raised
++		chip.button.BackgroundTransparency = available and 0 or 0.45
++		chip.name.TextColor3 = available and Theme.Colors.text or Theme.Colors.dim
++	end
++end
++
++function Targeting:selectItem(id: string)
++	if self.selectedItemId == id then
++		self.selectedItemId = nil
++	else
++		local chip = self.chips[id]
++		local charges = self.store:charges(id)
++		if chip and (id == "suspicious_candy" or charges > 0) then
++			self.selectedItemId = id
++		elseif chip then
++			self:setStatus("No charges for the " .. chip.entry.label .. ". Buy one in the shop.", "warn")
++			return
++		end
++	end
++	self:refreshChips()
++	self:refreshConfirm()
++end
++
++function Targeting:selectTarget(userId: number)
++	local target
++	for _, candidate in self.targets do
++		if candidate.userId == userId then
++			target = candidate
++			break
++		end
++	end
++	if not target then
++		return
++	end
++	if not target.inRange then
++		self:setStatus("Move closer to " .. target.name .. "'s child.", "warn")
++		return
++	end
++	self.selectedUserId = userId
++	self:setStatus(target.name .. "'s child selected.", "info")
++	self:refreshRows()
++	self:refreshConfirm()
++end
++
++function Targeting:setStatus(text: string, tone: string?)
++	self.status.Text = text
++	if tone == "good" then
++		self.status.TextColor3 = Theme.Colors.good
++	elseif tone == "bad" then
++		self.status.TextColor3 = Theme.Colors.danger
++	elseif tone == "warn" then
++		self.status.TextColor3 = Theme.Colors.warn
++	else
++		self.status.TextColor3 = Theme.Colors.dim
++	end
++end
++
++function Targeting:selectedItemLabel(): string
++	if not self.selectedItemId then
++		return "a trick"
++	end
++	local chip = self.chips[self.selectedItemId]
++	return chip and chip.entry.label or Format.title(self.selectedItemId)
++end
++
++function Targeting:selectedTargetName(): string?
++	for _, target in self.targets do
++		if target.userId == self.selectedUserId then
++			return target.name
++		end
++	end
++	return nil
++end
++
++function Targeting:refreshConfirm()
++	local now = os.clock()
++	local remaining = math.max(0, self.cooldownUntil - now)
++	local targetName = self:selectedTargetName()
++	local itemLabel = self:selectedItemLabel()
++	local enabled = false
++	if remaining > 0 then
++		self.confirm.Text = "Ready in " .. Format.time(remaining)
++	elseif not self.store:isReady() then
++		self.confirm.Text = "Connecting..."
++	elseif not targetName then
++		self.confirm.Text = "Pick a target"
++	elseif not self.selectedItemId then
++		self.confirm.Text = "Pick a trick"
++	else
++		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
++		enabled = true
++	end
++	if self.net:isPending("Sabotage", { itemId = self.selectedItemId, targetUserId = self.selectedUserId }) then
++		self.confirm.Text = "Sending..."
++		enabled = false
++	end
++	self.confirm.Active = enabled
++	self.confirm.BackgroundColor3 = enabled and Theme.Colors.menace or Theme.Colors.raised
++	self.confirm.TextColor3 = enabled and Theme.Colors.bg or Theme.Colors.dim
++end
++
++function Targeting:makeRow(target: any, order: number)
++	local row = Util.button({
++		Text = "",
++		Size = UDim2.fromOffset(440, 72),
++		LayoutOrder = order,
++		BackgroundColor3 = Theme.Colors.raised,
++		Parent = self.targetScroll,
++	})
++	local name = Util.label({
++		Text = target.name .. "'s child",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.body,
++		Position = UDim2.fromOffset(14, 10),
++		Size = UDim2.fromOffset(300, 24),
++		Parent = row,
++	})
++	local detail = Util.label({
++		Text = "",
++		Font = Theme.Fonts.plain,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.dim,
++		Position = UDim2.fromOffset(14, 36),
++		Size = UDim2.fromOffset(300, 20),
++		Parent = row,
++	})
++	local state = Util.label({
++		Text = "",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextXAlignment = Enum.TextXAlignment.Right,
++		Position = UDim2.new(1, -150, 0, 0),
++		Size = UDim2.fromOffset(136, 72),
++		Parent = row,
++	})
++	row.Activated:Connect(function()
++		self:selectTarget(target.userId)
++	end)
++	return { button = row, name = name, detail = detail, state = state, target = target }
++end
++
++function Targeting:refreshRows()
++	local list = self.net.fixture and Targets.fixture() or Targets.scan(Players.LocalPlayer, Config.AttackRange)
++	self.targets = list
++	local seen: { [number]: boolean } = {}
++	for index, target in list do
++		local row = self.rows[target.userId]
++		if not row then
++			row = self:makeRow(target, index)
++			self.rows[target.userId] = row
++		end
++		seen[target.userId] = true
++		row.target = target
++		row.button.LayoutOrder = index
++		row.name.Text = target.name .. "'s child"
++		row.detail.Text = string.format("%.0f studs away", target.distance)
++		if target.inRange then
++			row.state.Text = self.selectedUserId == target.userId and "SELECTED" or "IN RANGE"
++			row.state.TextColor3 = self.selectedUserId == target.userId and Theme.Colors.menace or Theme.Colors.cash
++		else
++			row.state.Text = "MOVE CLOSER"
++			row.state.TextColor3 = Theme.Colors.dim
++		end
++		local stroke = row.button:FindFirstChildOfClass("UIStroke")
++		if stroke then
++			stroke.Color = self.selectedUserId == target.userId and Theme.Colors.menace or Theme.Colors.stroke
++			stroke.Thickness = self.selectedUserId == target.userId and 3 or Theme.Stroke
++		end
++		self:updateLabel(target)
++	end
++	for userId, row in self.rows do
++		if not seen[userId] then
++			row.button:Destroy()
++			self.rows[userId] = nil
++			local label = self.labels[userId]
++			if label then
++				label:Destroy()
++				self.labels[userId] = nil
++			end
++			if self.selectedUserId == userId then
++				self.selectedUserId = nil
++			end
++		end
++	end
++	if #list == 0 then
++		self:setStatus("No neighbour children nearby yet.", "warn")
++	elseif not self.selectedUserId then
++		self:setStatus("Pick a child in range.", "info")
++	end
++end
++
++function Targeting:updateLabel(target: any)
++	if not target.model or not target.inRange then
++		local existing = self.labels[target.userId]
++		if existing then
++			existing:Destroy()
++			self.labels[target.userId] = nil
++		end
++		return
++	end
++	local model = target.model :: Model
++	local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
++	if not part then
++		return
++	end
++	local label = self.labels[target.userId]
++	if not label or not label.Parent then
++		label = Util.create("BillboardGui", {
++			Name = "SabotageHint",
++			Size = UDim2.fromOffset(220, 52),
++			StudsOffset = Vector3.new(0, 3.5, 0),
++			AlwaysOnTop = true,
++			Adornee = part,
++			Parent = part,
++		})
++		Util.label({
++			Text = target.name .. "'s child",
++			Font = Theme.Fonts.header,
++			TextSize = 16,
++			TextColor3 = Theme.Colors.text,
++			TextStrokeTransparency = 0.4,
++			Size = UDim2.fromOffset(220, 24),
++			Parent = label,
++		})
++		Util.label({
++			Text = "Tap to target",
++			Font = Theme.Fonts.plain,
++			TextSize = 13,
++			TextColor3 = Theme.Colors.menace,
++			TextStrokeTransparency = 0.4,
++			Position = UDim2.fromOffset(0, 24),
++			Size = UDim2.fromOffset(220, 20),
++			Parent = label,
++		})
++		self.labels[target.userId] = label
++	end
++end
++
++function Targeting:clearLabels()
++	for userId, label in self.labels do
++		label:Destroy()
++		self.labels[userId] = nil
++	end
++end
++
++function Targeting:send()
++	local targetUserId = self.selectedUserId
++	local itemId = self.selectedItemId
++	if not targetUserId or not itemId then
++		return
++	end
++	if os.clock() < self.cooldownUntil then
++		self:setStatus("Wait for the cooldown to finish.", "warn")
++		return
++	end
++	self.net:request("Sabotage", { itemId = itemId, targetUserId = targetUserId }, function(ok, code)
++		local message, tone = Format.codeMessage(ok and "OK" or code, "Sabotage")
++		self:setStatus(message, tone)
++		if self.onResult then
++			self.onResult(message, tone)
++		end
++		if ok then
++			self.cooldownUntil = os.clock() + Config.AttackerCooldown
++			self:refreshChips()
++			self:refreshConfirm()
++		end
++	end)
++	self:refreshConfirm()
++end
++
++function Targeting:bindWorldClicks()
++	UserInputService.InputBegan:Connect(function(input, processed)
++		if processed or not self.isOpen then
++			return
++		end
++		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
++			return
++		end
++		local position = Vector2.new(input.Position.X, input.Position.Y)
++		local panelPosition = self.panel.AbsolutePosition
++		local panelSize = self.panel.AbsoluteSize
++		if position.X >= panelPosition.X and position.X <= panelPosition.X + panelSize.X
++			and position.Y >= panelPosition.Y and position.Y <= panelPosition.Y + panelSize.Y
++		then
++			return
++		end
++		local camera = Workspace.CurrentCamera
++		if not camera then
++			return
++		end
++		local ray = camera:ScreenPointToRay(position.X, position.Y)
++		local params = RaycastParams.new()
++		params.FilterType = Enum.RaycastFilterType.Exclude
++		local character = Players.LocalPlayer.Character
++		params.FilterDescendantsInstances = character and { character } or {}
++		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 500, params)
++		if not hit then
++			return
++		end
++		local model = Targets.modelFromPart(hit.Instance, Players.LocalPlayer)
++		if not model then
++			return
++		end
++		local owner = model:GetAttribute("OwnerUserId")
++		if type(owner) == "number" then
++			self:selectTarget(owner)
++		end
++	end)
++end
++
++function Targeting:startLoop()
++	task.spawn(function()
++		while true do
++			task.wait(0.4)
++			if self.isOpen then
++				self:refreshRows()
++				self:refreshConfirm()
++			end
++		end
++	end)
++end
++
++function Targeting:open()
++	if self.isOpen then
++		return
++	end
++	self.isOpen = true
++	self.root.Visible = true
++	self.panelScale.Scale = 0.96
++	Util.tween(self.panelScale, 0.16, { Scale = 1 })
++	self:refreshRows()
++	self:refreshChips()
++	self:refreshConfirm()
++end
++
++function Targeting:close()
++	if not self.isOpen then
++		return
++	end
++	self.isOpen = false
++	self.root.Visible = false
++	self:clearLabels()
++end
++
++function Targeting:toggle()
++	if self.isOpen then
++		self:close()
++	else
++		self:open()
++	end
++end
++
++return Targeting
+diff --git a/src/client/UI/Targets.lua b/src/client/UI/Targets.lua
+new file mode 100644
+index 0000000..6cd2514
+--- /dev/null
++++ b/src/client/UI/Targets.lua
+@@ -0,0 +1,89 @@
++--!strict
++-- Finds other players' children near the local character. Results are hints
++-- for the interface only; Multiplayer revalidates target, range and ownership.
++
++local Players = game:GetService("Players")
++local Workspace = game:GetService("Workspace")
++
++local Targets = {}
++
++export type Target = {
++	model: Model?,
++	userId: number,
++	name: string,
++	distance: number,
++	inRange: boolean,
++}
++
++local function plotNameIsReserved(name: string): boolean
++	return name:match("^Plot%d+$") ~= nil
++end
++
++local function primaryPartOf(model: Model): BasePart?
++	local primary = model.PrimaryPart
++	if primary then
++		return primary
++	end
++	return model:FindFirstChildWhichIsA("BasePart", true)
++end
++
++function Targets.scan(player: Player, maxDistance: number): { Target }
++	local neighbourhood = Workspace:FindFirstChild("Neighbourhood")
++	if not neighbourhood then
++		return {}
++	end
++	local character = player.Character
++	local root = character and character:FindFirstChild("HumanoidRootPart")
++	local origin = root and (root :: BasePart).Position
++	local results: { Target } = {}
++	local seen: { [number]: boolean } = {}
++	for _, descendant in neighbourhood:GetDescendants() do
++		if descendant:IsA("Model") and not plotNameIsReserved(descendant.Name) then
++			local owner = descendant:GetAttribute("OwnerUserId")
++			if type(owner) == "number" and owner ~= player.UserId and not seen[owner] then
++				local part = primaryPartOf(descendant)
++				if part then
++					seen[owner] = true
++					local distance = origin and (part.Position - origin).Magnitude or math.huge
++					local ownerPlayer = Players:GetPlayerByUserId(owner)
++					table.insert(results, {
++						model = descendant,
++						userId = owner,
++						name = ownerPlayer and ownerPlayer.DisplayName or "A neighbour",
++						distance = distance,
++						inRange = distance <= maxDistance,
++					})
++				end
++			end
++		end
++	end
++	table.sort(results, function(a, b)
++		return a.distance < b.distance
++	end)
++	return results
++end
++
++function Targets.fixture(): { Target }
++	return {
++		{ model = nil, userId = 1001, name = "Mia", distance = 6.2, inRange = true },
++		{ model = nil, userId = 1002, name = "Leo", distance = 9.4, inRange = true },
++		{ model = nil, userId = 1003, name = "Zoe", distance = 17.8, inRange = false },
++	}
++end
++
++-- Finds the child model under a world part, for tap-to-target.
++function Targets.modelFromPart(part: Instance?, player: Player): Model?
++	local current: Instance? = part
++	while current and current ~= Workspace do
++		if current:IsA("Model") then
++			local owner = current:GetAttribute("OwnerUserId")
++			if type(owner) == "number" and owner ~= player.UserId and not plotNameIsReserved(current.Name) then
++				return current
++			end
++		end
++		current = current.Parent
++	end
++	return nil
++end
++
++return Targets
+diff --git a/src/client/UI/Theme.lua b/src/client/UI/Theme.lua
+new file mode 100644
+index 0000000..54685d8
+--- /dev/null
++++ b/src/client/UI/Theme.lua
+@@ -0,0 +1,44 @@
++--!strict
++-- Visual tokens for the interface. Colourful, readable, slightly mischievous.
++
++local Theme = {}
++
++Theme.Colors = table.freeze({
++	bg = Color3.fromRGB(14, 19, 31),
++	panel = Color3.fromRGB(24, 32, 50),
++	raised = Color3.fromRGB(33, 44, 68),
++	raisedHot = Color3.fromRGB(44, 58, 88),
++	stroke = Color3.fromRGB(58, 74, 108),
++	text = Color3.fromRGB(242, 246, 255),
++	dim = Color3.fromRGB(158, 172, 200),
++	faint = Color3.fromRGB(110, 124, 152),
++	cash = Color3.fromRGB(92, 228, 138),
++	menace = Color3.fromRGB(255, 104, 148),
++	accent = Color3.fromRGB(90, 190, 255),
++	warn = Color3.fromRGB(255, 208, 92),
++	danger = Color3.fromRGB(255, 92, 92),
++	good = Color3.fromRGB(92, 228, 138),
++	shadow = Color3.fromRGB(4, 6, 12),
++})
++
++Theme.Fonts = table.freeze({
++	title = Enum.Font.GothamBlack,
++	header = Enum.Font.GothamBold,
++	body = Enum.Font.GothamMedium,
++	plain = Enum.Font.Gotham,
++})
++
++Theme.Radius = 14
++Theme.RadiusSmall = 10
++Theme.Stroke = 2
++Theme.Padding = 14
++
++Theme.Text = table.freeze({
++	title = 30,
++	header = 22,
++	body = 17,
++	small = 14,
++	number = 34,
++})
++
++return table.freeze(Theme)
+diff --git a/src/client/UI/Util.lua b/src/client/UI/Util.lua
+new file mode 100644
+index 0000000..b014d2d
+--- /dev/null
++++ b/src/client/UI/Util.lua
+@@ -0,0 +1,182 @@
++--!strict
++-- Small construction helpers. Every element is created here so the modules
++-- below stay readable.
++
++local TweenService = game:GetService("TweenService")
++local Theme = require(script.Parent.Theme)
++
++local Util = {}
++
++export type Props = { [string]: any }
++
++function Util.create(className: string, props: Props?, children: { Instance }?): Instance
++	local instance = Instance.new(className)
++	if props then
++		for key, value in props do
++			if key ~= "Parent" then
++				(instance :: any)[key] = value
++			end
++		end
++	end
++	if children then
++		for _, child in children do
++			child.Parent = instance
++		end
++	end
++	if props and props.Parent then
++		instance.Parent = props.Parent
++	end
++	return instance
++end
++
++function Util.tween(
++	instance: Instance,
++	seconds: number,
++	goal: Props,
++	style: Enum.EasingStyle?,
++	direction: Enum.EasingDirection?
++): Tween
++	local info = TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
++	local tween = TweenService:Create(instance, info, goal)
++	tween:Play()
++	return tween
++end
++
++function Util.corner(radius: number?): UICorner
++	return Util.create("UICorner", { CornerRadius = UDim.new(0, radius or Theme.Radius) }) :: UICorner
++end
++
++function Util.stroke(color: Color3?, thickness: number?, transparency: number?): UIStroke
++	return Util.create("UIStroke", {
++		Color = color or Theme.Colors.stroke,
++		Thickness = thickness or Theme.Stroke,
++		Transparency = transparency or 0,
++		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
++	}) :: UIStroke
++end
++
++function Util.padding(all: number): UIPadding
++	return Util.create("UIPadding", {
++		PaddingTop = UDim.new(0, all),
++		PaddingBottom = UDim.new(0, all),
++		PaddingLeft = UDim.new(0, all),
++		PaddingRight = UDim.new(0, all),
++	}) :: UIPadding
++end
++
++function Util.panel(props: Props?, children: { Instance }?): Frame
++	local frame = Util.create("Frame", {
++		BackgroundColor3 = Theme.Colors.panel,
++		BorderSizePixel = 0,
++	}) :: Frame
++	local propsTable: Props = props or {}
++	for key, value in propsTable do
++		if key ~= "Parent" and key ~= "BackgroundColor3" then
++			(frame :: any)[key] = value
++		end
++	end
++	Util.corner().Parent = frame
++	Util.stroke().Parent = frame
++	if children then
++		for _, child in children do
++			child.Parent = frame
++		end
++	end
++	if propsTable.Parent then
++		frame.Parent = propsTable.Parent
++	end
++	return frame
++end
++
++function Util.label(props: Props?, children: { Instance }?): TextLabel
++	local label = Util.create("TextLabel", {
++		BackgroundTransparency = 1,
++		Font = Theme.Fonts.body,
++		TextColor3 = Theme.Colors.text,
++		TextSize = Theme.Text.body,
++		TextXAlignment = Enum.TextXAlignment.Left,
++		TextYAlignment = Enum.TextYAlignment.Center,
++	}) :: TextLabel
++	local propsTable: Props = props or {}
++	for key, value in propsTable do
++		if key ~= "Parent" then
++			(label :: any)[key] = value
++		end
++	end
++	if children then
++		for _, child in children do
++			child.Parent = label
++		end
++	end
++	if propsTable.Parent then
++		label.Parent = propsTable.Parent
++	end
++	return label
++end
++
++-- A button with a rounded body, a press animation and a caption.
++function Util.button(props: Props): TextButton
++	local propsTable: Props = props
++	local button = Util.create("TextButton", {
++		AutoButtonColor = false,
++		BackgroundColor3 = Theme.Colors.raised,
++		BorderSizePixel = 0,
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.body,
++		TextColor3 = Theme.Colors.text,
++		Text = "",
++	}) :: TextButton
++	for key, value in propsTable do
++		if key ~= "Parent" then
++			(button :: any)[key] = value
++		end
++	end
++	local corner = Util.corner(Theme.RadiusSmall)
++	corner.Parent = button
++	local stroke = Util.stroke()
++	stroke.Parent = button
++	local scale = Util.create("UIScale", { Scale = 1 }) :: UIScale
++	scale.Parent = button
++
++	button.MouseButton1Down:Connect(function()
++		Util.tween(scale, 0.08, { Scale = 0.96 })
++	end)
++	local function release()
++		Util.tween(scale, 0.12, { Scale = 1 })
++	end
++	button.MouseButton1Up:Connect(release)
++	button.MouseLeave:Connect(release)
++	button.MouseButton1Click:Connect(function()
++		local sound = Instance.new("Sound")
++		sound.SoundId = "rbxasset://sounds/electronicpingshort.wav"
++		sound.Volume = 0.25
++		sound.Parent = button
++		sound.PlayOnRemove = true
++		sound:Destroy()
++	end)
++	return button
++end
++
++-- Remove all children except layout helpers, so a list can be rebuilt cheaply.
++function Util.clear(frame: Instance)
++	for _, child in frame:GetChildren() do
++		if not child:IsA("UIListLayout")
++			and not child:IsA("UIPadding")
++			and not child:IsA("UIGridLayout")
++			and not child:IsA("UICorner")
++			and not child:IsA("UIStroke")
++		then
++			child:Destroy()
++		end
++	end
++end
++
++function Util.setVisible(instance: Instance, visible: boolean)
++	if instance:IsA("GuiObject") then
++		instance.Visible = visible
++	elseif instance:IsA("LayerCollector") then
++		(instance :: ScreenGui).Enabled = visible
++	end
++end
++
++return Util
+-- 
+2.55.0
+
+
+From fe0ad2bef86fd8fff872841dc2f2614220c28928 Mon Sep 17 00:00:00 2001
+From: Manus <manus@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:47:44 +0530
+Subject: [PATCH 3/5] fix(ui): show buttons, layer panels and guard sabotage
+ confirm
+
+Found in a Studio playtest of the fixture build:
+- Util.button never parented the button, so every button was invisible
+- HUD, competition banner and action bar drew over the shop and sabotage panels;
+  chrome now steps aside while a panel is open, alerts stay on top
+- Escape opens the Roblox menu, so panels close with Q instead
+- confirm could re-enable a trick with zero charges; charges are now checked
+  and an exhausted trick is deselected after a hit
+- shop grid fits two full card rows; victim alert moved below the banner
+
+Checks: Studio playtest (HUD, shop purchase, sabotage with charge spend and
+cooldown, victim alert), luau-compile on all files, rojo build, 56 unit tests.
+---
+ src/client/Main.client.lua  | 13 +++++++++++++
+ src/client/UI/Config.lua    |  2 +-
+ src/client/UI/Controls.lua  | 11 ++++++++++-
+ src/client/UI/Hud.lua       |  5 +++++
+ src/client/UI/Notices.lua   | 15 ++++++++++++---
+ src/client/UI/Shop.lua      | 13 ++++++++++---
+ src/client/UI/Targeting.lua | 12 ++++++++++++
+ src/client/UI/Util.lua      |  3 +++
+ 8 files changed, 66 insertions(+), 8 deletions(-)
+
+diff --git a/src/client/Main.client.lua b/src/client/Main.client.lua
+index ec896ff..3d7ed4e 100644
+--- a/src/client/Main.client.lua
++++ b/src/client/Main.client.lua
+@@ -81,6 +81,19 @@ hud.root.Position = UDim2.fromOffset(0, Config.TopBarClearance)
+ notices = Notices.new(canvas, net, player.UserId)
+ local controls = Controls.new(canvas, shop, targeting)
+ 
++-- While a full panel is open, the HUD, action bar and ambient notices step
++-- aside so the panel has the screen to itself. Alerts stay on top.
++local function refreshChrome()
++	local panelOpen = shop.isOpen or targeting.isOpen
++	hud:setVisible(not panelOpen)
++	controls:setBarVisible(not panelOpen)
++	notices:setAmbient(not panelOpen)
++end
++shop.onOpen = refreshChrome
++shop.onClose = refreshChrome
++targeting.onOpen = refreshChrome
++targeting.onClose = refreshChrome
++
+ task.spawn(function()
+ 	net:start()
+ 	local catalog
+diff --git a/src/client/UI/Config.lua b/src/client/UI/Config.lua
+index 623e5ae..9a69033 100644
+--- a/src/client/UI/Config.lua
++++ b/src/client/UI/Config.lua
+@@ -25,7 +25,7 @@ Config.AttackerCooldown = 15
+ Config.Keybinds = table.freeze({
+ 	shop = Enum.KeyCode.E,
+ 	sabotage = Enum.KeyCode.F,
+-	close = Enum.KeyCode.Escape,
++	close = Enum.KeyCode.Q,
+ })
+ 
+ return table.freeze(Config)
+diff --git a/src/client/UI/Controls.lua b/src/client/UI/Controls.lua
+index a8355bf..30cd2d4 100644
+--- a/src/client/UI/Controls.lua
++++ b/src/client/UI/Controls.lua
+@@ -22,6 +22,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 		Position = UDim2.new(0.5, 0, 1, -26),
+ 		Size = UDim2.fromOffset(0, 88),
+ 		AutomaticSize = Enum.AutomaticSize.X,
++		ZIndex = 5,
+ 		Parent = parent,
+ 	})
+ 	Util.create("UIListLayout", {
+@@ -62,7 +63,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 
+ 	if not UserInputService.TouchEnabled then
+ 		local hint = Util.label({
+-			Text = "E  Shop    F  Sabotage    Esc  Close",
++			Text = "E  Shop    F  Sabotage    Q  Close",
+ 			Font = Theme.Fonts.body,
+ 			TextSize = Theme.Text.small,
+ 			TextColor3 = Theme.Colors.faint,
+@@ -91,6 +92,14 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 	return self
+ end
+ 
++function Controls:setBarVisible(visible: boolean)
++	self.bar.Visible = visible
++	local hint = self.bar.Parent and self.bar.Parent:FindFirstChild("KeyHint")
++	if hint and hint:IsA("GuiObject") then
++		hint.Visible = visible
++	end
++end
++
+ function Controls:toggleShop()
+ 	self.shop:toggle()
+ 	if self.shop.isOpen then
+diff --git a/src/client/UI/Hud.lua b/src/client/UI/Hud.lua
+index a7db673..f7e7dd8 100644
+--- a/src/client/UI/Hud.lua
++++ b/src/client/UI/Hud.lua
+@@ -55,6 +55,7 @@ function Hud.new(parent: Instance, store: any): any
+ 		Name = "Hud",
+ 		BackgroundTransparency = 1,
+ 		Size = UDim2.new(1, 0, 0, 0),
++		ZIndex = 2,
+ 		Parent = parent,
+ 	})
+ 	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
+@@ -148,6 +149,10 @@ function Hud.new(parent: Instance, store: any): any
+ 	return self
+ end
+ 
++function Hud:setVisible(visible: boolean)
++	self.root.Visible = visible
++end
++
+ function Hud:pulse(scale: UIScale)
+ 	scale.Scale = 1.18
+ 	Util.tween(scale, 0.25, { Scale = 1 })
+diff --git a/src/client/UI/Notices.lua b/src/client/UI/Notices.lua
+index 0cd0446..5796999 100644
+--- a/src/client/UI/Notices.lua
++++ b/src/client/UI/Notices.lua
+@@ -33,6 +33,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 		Position = UDim2.new(1, -24, 0, 96),
+ 		Size = UDim2.fromOffset(360, 0),
+ 		AutomaticSize = Enum.AutomaticSize.Y,
++		ZIndex = 4,
+ 		Parent = parent,
+ 	})
+ 	Util.create("UIListLayout", {
+@@ -45,9 +46,10 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 		Name = "VictimAlert",
+ 		Size = UDim2.fromOffset(640, 96),
+ 		AnchorPoint = Vector2.new(0.5, 0),
+-		Position = UDim2.new(0.5, 0, 0, 172),
++		Position = UDim2.new(0.5, 0, 0, 210),
+ 		BackgroundColor3 = Theme.Colors.panel,
+ 		Visible = false,
++		ZIndex = 30,
+ 		Parent = parent,
+ 	})
+ 	local alertStroke = self.alertFrame:FindFirstChildOfClass("UIStroke")
+@@ -73,6 +75,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 		Position = UDim2.new(0.5, 0, 1, -170),
+ 		BackgroundColor3 = Theme.Colors.raised,
+ 		Visible = false,
++		ZIndex = 4,
+ 		Parent = parent,
+ 	})
+ 	self.toastText = Util.label({
+@@ -93,6 +96,12 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 	return self
+ end
+ 
++-- Hides the feed and toast while a full panel is open.
++function Notices:setAmbient(visible: boolean)
++	self.feed.Visible = visible
++	self.toastFrame.Visible = visible and self.toastFrame.Visible
++end
++
+ function Notices:setCatalog(catalog: any)
+ 	self.catalog = catalog
+ end
+@@ -203,8 +212,8 @@ function Notices:alert(message: string, tone: string?)
+ 	self.alertText.Text = message
+ 	self.alertText.TextColor3 = color
+ 	self.alertFrame.Visible = true
+-	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 152)
+-	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 172) })
++	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 190)
++	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 210) })
+ 	self.alertToken = (self.alertToken or 0) + 1
+ 	local token = self.alertToken
+ 	task.delay(Config.NoticeWideSeconds, function()
+diff --git a/src/client/UI/Shop.lua b/src/client/UI/Shop.lua
+index 83c4122..238de7c 100644
+--- a/src/client/UI/Shop.lua
++++ b/src/client/UI/Shop.lua
+@@ -37,6 +37,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
+ 		BackgroundTransparency = 1,
+ 		Size = UDim2.fromScale(1, 1),
+ 		Visible = false,
++		ZIndex = 10,
+ 		Parent = parent,
+ 	})
+ 	self.scrim = Util.create("TextButton", {
+@@ -147,7 +148,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
+ 		BackgroundTransparency = 1,
+ 		BorderSizePixel = 0,
+ 		Position = UDim2.fromOffset(28, 164),
+-		Size = UDim2.new(1, -56, 1, -236),
++		Size = UDim2.new(1, -56, 1, -222),
+ 		CanvasSize = UDim2.new(),
+ 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ 		ScrollBarThickness = 8,
+@@ -168,7 +169,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
+ 		Font = Theme.Fonts.body,
+ 		TextSize = Theme.Text.small,
+ 		TextColor3 = Theme.Colors.dim,
+-		Position = UDim2.new(0, 28, 1, -60),
++		Position = UDim2.new(0, 28, 1, -56),
+ 		Size = UDim2.new(1, -56, 0, 24),
+ 		Parent = self.panel,
+ 	})
+@@ -178,7 +179,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
+ 		TextSize = Theme.Text.small,
+ 		TextColor3 = Theme.Colors.faint,
+ 		TextXAlignment = Enum.TextXAlignment.Right,
+-		Position = UDim2.new(0, 28, 1, -34),
++		Position = UDim2.new(0, 28, 1, -30),
+ 		Size = UDim2.new(1, -56, 0, 20),
+ 		Parent = self.panel,
+ 	})
+@@ -407,6 +408,9 @@ function Shop:open()
+ 	self.panelScale.Scale = 0.94
+ 	Util.tween(self.panelScale, 0.18, { Scale = 1 })
+ 	self:refresh()
++	if self.onOpen then
++		self.onOpen()
++	end
+ end
+ 
+ function Shop:close()
+@@ -415,6 +419,9 @@ function Shop:close()
+ 	end
+ 	self.isOpen = false
+ 	Util.tween(self.panelScale, 0.14, { Scale = 0.94 })
++	if self.onClose then
++		self.onClose()
++	end
+ 	task.delay(0.15, function()
+ 		if not self.isOpen then
+ 			self.root.Visible = false
+diff --git a/src/client/UI/Targeting.lua b/src/client/UI/Targeting.lua
+index 525f8d6..93cf922 100644
+--- a/src/client/UI/Targeting.lua
++++ b/src/client/UI/Targeting.lua
+@@ -35,6 +35,7 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
+ 		BackgroundTransparency = 1,
+ 		Size = UDim2.fromScale(1, 1),
+ 		Visible = false,
++		ZIndex = 11,
+ 		Parent = parent,
+ 	})
+ 	self.panel = Util.panel({
+@@ -295,6 +296,8 @@ function Targeting:refreshConfirm()
+ 		self.confirm.Text = "Pick a target"
+ 	elseif not self.selectedItemId then
+ 		self.confirm.Text = "Pick a trick"
++	elseif self.selectedItemId ~= "suspicious_candy" and self.store:charges(self.selectedItemId) <= 0 then
++		self.confirm.Text = "No charges left. Buy one in the shop."
+ 	else
+ 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
+ 		enabled = true
+@@ -470,6 +473,9 @@ function Targeting:send()
+ 		end
+ 		if ok then
+ 			self.cooldownUntil = os.clock() + Config.AttackerCooldown
++			if itemId ~= "suspicious_candy" and self.store:charges(itemId) <= 0 then
++				self.selectedItemId = nil
++			end
+ 			self:refreshChips()
+ 			self:refreshConfirm()
+ 		end
+@@ -540,6 +546,9 @@ function Targeting:open()
+ 	self:refreshRows()
+ 	self:refreshChips()
+ 	self:refreshConfirm()
++	if self.onOpen then
++		self.onOpen()
++	end
+ end
+ 
+ function Targeting:close()
+@@ -549,6 +558,9 @@ function Targeting:close()
+ 	self.isOpen = false
+ 	self.root.Visible = false
+ 	self:clearLabels()
++	if self.onClose then
++		self.onClose()
++	end
+ end
+ 
+ function Targeting:toggle()
+diff --git a/src/client/UI/Util.lua b/src/client/UI/Util.lua
+index b014d2d..01218e3 100644
+--- a/src/client/UI/Util.lua
++++ b/src/client/UI/Util.lua
+@@ -154,6 +154,9 @@ function Util.button(props: Props): TextButton
+ 		sound.PlayOnRemove = true
+ 		sound:Destroy()
+ 	end)
++	if propsTable.Parent then
++		button.Parent = propsTable.Parent
++	end
+ 	return button
+ end
+ 
+-- 
+2.55.0
+
+
+From 24a573c20329f30f72b2974992e8cffaa9d74599 Mon Sep 17 00:00:00 2001
+From: MassGethu <Aveng.ind18@gmail.com>
+Date: Sun, 29 Nov 2026 23:20:06 +0530
+Subject: [PATCH 4/5] fix(ui): replay portrait, first-minute and feedback fixes
+ onto work/ui
+
+Carries the owned src/client changes from 65ae9fd (portrait layout),
+06effa4 (first-minute flow) and 486ce78 (action/competition copy) onto
+work/ui, merged with fe0ad2b (panel layering, chrome hiding, charge-aware
+sabotage confirm). Only src/client paths change.
+
+Co-authored-by: Manus <dev-agent@manus.ai>
+---
+ src/client/Main.client.lua  |  69 +++++++++++++++-----
+ src/client/UI/Config.lua    |   6 +-
+ src/client/UI/Controls.lua  |  23 ++++++-
+ src/client/UI/Fixtures.lua  |  32 +++++++--
+ src/client/UI/Format.lua    | 125 ++++++++++++++++++++++--------------
+ src/client/UI/Hud.lua       |  92 +++++++++++++++++++++++---
+ src/client/UI/Notices.lua   |  58 +++++++++++++++++
+ src/client/UI/Shop.lua      | 106 ++++++++++++++++++++----------
+ src/client/UI/Targeting.lua |  31 +++++++++
+ 9 files changed, 428 insertions(+), 114 deletions(-)
+
+diff --git a/src/client/Main.client.lua b/src/client/Main.client.lua
+index 3d7ed4e..481c794 100644
+--- a/src/client/Main.client.lua
++++ b/src/client/Main.client.lua
+@@ -45,11 +45,37 @@ local canvas = Util.create("Frame", {
+ local canvasScale = Instance.new("UIScale")
+ canvasScale.Parent = canvas
+ 
++local notices
++local hud
++local controls
++local shop
++local targeting
++
++local function isPortrait(viewport: Vector2): boolean
++	return viewport.X < viewport.Y or viewport.X < 700
++end
++
+ local function resize()
+ 	local camera = workspace.CurrentCamera
+ 	local viewport = camera and camera.ViewportSize or Vector2.new(Config.DesignWidth, Config.DesignHeight)
+ 	local factor = math.min(viewport.X / Config.DesignWidth, viewport.Y / Config.DesignHeight)
+ 	canvasScale.Scale = math.clamp(factor, Config.ScaleMin, Config.ScaleMax)
++	local portrait = isPortrait(viewport)
++	if controls then
++		controls:setPortrait(portrait)
++	end
++	if shop then
++		shop:setPortrait(portrait)
++	end
++	if targeting then
++		targeting:setPortrait(portrait)
++	end
++	if hud then
++		hud:setPortrait(portrait)
++	end
++	if notices then
++		notices:setPortrait(portrait)
++	end
+ end
+ 
+ resize()
+@@ -69,17 +95,16 @@ local store = StateStore.new()
+ local net = Net.new(store)
+ 
+ -- Created in draw order: panels first, then HUD, then notices and controls.
+-local notices
+-local shop = Shop.new(canvas, store, net, function(message, tone)
++shop = Shop.new(canvas, store, net, function(message, tone)
+ 	notices:toast(message, tone)
+ end)
+-local targeting = Targeting.new(canvas, store, net, function(message, tone)
++targeting = Targeting.new(canvas, store, net, function(message, tone)
+ 	notices:toast(message, tone)
+ end)
+-local hud = Hud.new(canvas, store)
+-hud.root.Position = UDim2.fromOffset(0, Config.TopBarClearance)
++hud = Hud.new(canvas, store)
+ notices = Notices.new(canvas, net, player.UserId)
+-local controls = Controls.new(canvas, shop, targeting)
++controls = Controls.new(canvas, shop, targeting)
++resize()
+ 
+ -- While a full panel is open, the HUD, action bar and ambient notices step
+ -- aside so the panel has the screen to itself. Alerts stay on top.
+@@ -107,12 +132,26 @@ task.spawn(function()
+ 	notices:setCatalog(catalog)
+ end)
+ 
+--- Fixture mode only: press T to preview the victim alert.
+-UserInputService.InputBegan:Connect(function(input, processed)
+-	if processed or not net.fixture then
+-		return
+-	end
+-	if input.KeyCode == Enum.KeyCode.T and net.fixtureSim then
+-		net.fixtureSim:simulateIncoming()
+-	end
+-end)
++	-- Fixture mode only: preview feedback states without a live server.
++	UserInputService.InputBegan:Connect(function(input, processed)
++		if processed or not net.fixture then
++			return
++		end
++		if not net.fixtureSim then
++			return
++		elseif input.KeyCode == Enum.KeyCode.T then
++			net.fixtureSim:simulateIncoming()
++			elseif input.KeyCode == Enum.KeyCode.P then
++				net:request("BuyItem", { itemId = Config.FirstPurchaseId })
++		elseif input.KeyCode == Enum.KeyCode.D then
++			net.fixtureSim:simulateOutcome("disruption")
++		elseif input.KeyCode == Enum.KeyCode.B then
++			net.fixtureSim:simulateOutcome("minor_benefit")
++		elseif input.KeyCode == Enum.KeyCode.M then
++			net.fixtureSim:simulateOutcome("major_benefit")
++		elseif input.KeyCode == Enum.KeyCode.C then
++			net.fixtureSim:simulateCompetition("announced")
++		elseif input.KeyCode == Enum.KeyCode.R then
++			net.fixtureSim:simulateCompetition("resolved")
++		end
++	end)
+diff --git a/src/client/UI/Config.lua b/src/client/UI/Config.lua
+index 9a69033..99b2059 100644
+--- a/src/client/UI/Config.lua
++++ b/src/client/UI/Config.lua
+@@ -7,7 +7,8 @@ local Config = {}
+ 
+ Config.DesignWidth = 1280
+ Config.DesignHeight = 720
+-Config.ScaleMin = 0.55
++-- A 393px viewport cannot fit the 1280px design at the desktop floor.
++Config.ScaleMin = 0.28
+ Config.ScaleMax = 1.6
+ Config.TopBarClearance = 44
+ Config.UiRefreshHz = 6
+@@ -17,6 +18,9 @@ Config.ToastSeconds = 2.8
+ Config.NoticeSeconds = 7
+ Config.NoticeWideSeconds = 9
+ Config.MaxFeedNotices = 4
++-- First-minute guidance IDs mirror the frozen shared catalog.
++Config.FirstPurchaseId = "textbook"
++Config.StarterSabotageId = "suspicious_candy"
+ 
+ -- contract: attack range and attacker cooldown from the frozen tunables
+ Config.AttackRange = 12
+diff --git a/src/client/UI/Controls.lua b/src/client/UI/Controls.lua
+index 30cd2d4..1a7c3b4 100644
+--- a/src/client/UI/Controls.lua
++++ b/src/client/UI/Controls.lua
+@@ -34,7 +34,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 	})
+ 
+ 	self.shopButton = Util.button({
+-		Text = "SHOP",
++		Text = "SHOP  ·  BUY FIRST",
+ 		Size = UDim2.fromOffset(260, 88),
+ 		LayoutOrder = 1,
+ 		Font = Theme.Fonts.title,
+@@ -44,7 +44,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 		Parent = self.bar,
+ 	})
+ 	self.targetButton = Util.button({
+-		Text = "SABOTAGE",
++		Text = "SABOTAGE  ·  FREE START",
+ 		Size = UDim2.fromOffset(300, 88),
+ 		LayoutOrder = 2,
+ 		Font = Theme.Fonts.title,
+@@ -92,6 +92,25 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
+ 	return self
+ end
+ 
++function Controls:setPortrait(portrait: boolean)
++	local layout = self.bar:FindFirstChildOfClass("UIListLayout")
++	if portrait then
++		self.bar.Position = UDim2.new(0.5, 0, 1, -18)
++		self.shopButton.Size = UDim2.fromOffset(420, 150)
++		self.targetButton.Size = UDim2.fromOffset(500, 150)
++		if layout then
++			layout.Padding = UDim.new(0, 12)
++		end
++	else
++		self.bar.Position = UDim2.new(0.5, 0, 1, -26)
++		self.shopButton.Size = UDim2.fromOffset(260, 88)
++		self.targetButton.Size = UDim2.fromOffset(300, 88)
++		if layout then
++			layout.Padding = UDim.new(0, 18)
++		end
++	end
++end
++
+ function Controls:setBarVisible(visible: boolean)
+ 	self.bar.Visible = visible
+ 	local hint = self.bar.Parent and self.bar.Parent:FindFirstChild("KeyHint")
+diff --git a/src/client/UI/Fixtures.lua b/src/client/UI/Fixtures.lua
+index 53abb0f..e609614 100644
+--- a/src/client/UI/Fixtures.lua
++++ b/src/client/UI/Fixtures.lua
+@@ -15,14 +15,14 @@ function Fixtures.new(net: any): any
+ 	self.net = net
+ 	self.store = net.store
+ 	self.catalog = Catalog.fixture()
+-	self.cash = 240
++	self.cash = 100
+ 	self.menace = 2
+ 	self.ready = false
+ 	self.revision = 0
+-	self.owned = { textbook = true }
++	self.owned = {}
+ 	self.charges = { gaming_console = 2, drum_kit = 1 }
+-	self.activeItem = "textbook"
+-	self.activity = "book_eating"
++	self.activeItem = nil
++	self.activity = "idle"
+ 	self.protection = nil
+ 	self.competition = { phase = "idle" }
+ 	return self
+@@ -150,6 +150,30 @@ function Fixtures:simulateIncoming()
+ 	})
+ end
+ 
++function Fixtures:simulateOutcome(outcome: string)
++	if outcome ~= "disruption" and outcome ~= "minor_benefit" and outcome ~= "major_benefit" then
++		return
++	end
++	self.net:dispatchNotice({
++		kind = "Sabotage",
++		attackerUserId = 2001,
++		targetUserId = self.net.userId,
++		itemId = "gaming_console",
++		outcome = outcome,
++	})
++end
++
++function Fixtures:simulateCompetition(phase: string)
++	if phase == "announced" then
++		self.competition = { phase = "announced", eventId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
++	elseif phase == "resolved" then
++		self.competition = { phase = "resolved", eventId = "maths_exam", winnerUserId = 1001 }
++	else
++		self.competition = { phase = "idle" }
++	end
++	self:publish()
++end
++
+ function Fixtures:start()
+ 	task.delay(0.6, function()
+ 		self:publish()
+diff --git a/src/client/UI/Format.lua b/src/client/UI/Format.lua
+index c3cc33a..882be45 100644
+--- a/src/client/UI/Format.lua
++++ b/src/client/UI/Format.lua
+@@ -7,25 +7,25 @@ local Format = {}
+ local CODE_MESSAGES: { [string]: string } = {
+ 	INVALID_REQUEST = "That request was not understood.",
+ 	NOT_READY = "Still setting up your house. One moment.",
+-	RATE_LIMITED = "Slow down a little.",
+-	DUPLICATE = "That action is already in progress.",
++	RATE_LIMITED = "Too many requests. Pause for a moment, then try again.",
++	DUPLICATE = "That action is already processing. No extra reward was given.",
+ 	UNKNOWN_ITEM = "That item is not available.",
+ 	ALREADY_OWNED = "You already own that.",
+-	INSUFFICIENT_FUNDS = "Not enough Cash or Menace.",
+-	NO_CHARGE = "No charges left. Buy one in the shop.",
+-	INVALID_TARGET = "That child cannot be targeted.",
+-	OUT_OF_RANGE = "Get closer to the child.",
+-	PROTECTED = "That child is protected right now.",
+-	COOLDOWN = "That child was hit recently. Try again soon.",
+-	TARGET_LIMIT = "You have hit this child too often. Try again later.",
+-	UNAVAILABLE = "That is not available right now.",
++	INSUFFICIENT_FUNDS = "Not enough Cash or Menace for that.",
++	NO_CHARGE = "No charges left. Buy one in the shop first.",
++	INVALID_TARGET = "Choose an active neighbour's child, not your own.",
++	OUT_OF_RANGE = "Get closer to that child before trying again.",
++	PROTECTED = "That child is protected. Find another opening.",
++	COOLDOWN = "That child is still recovering. Try again after the cooldown.",
++	TARGET_LIMIT = "That child has had enough trouble for now. Try again later.",
++	UNAVAILABLE = "That action is unavailable right now.",
+ }
+ 
+ local SUCCESS_MESSAGES: { [string]: string } = {
+ 	BuyItem = "Purchased. Your child is trying it now.",
+ 	BuyCharge = "Charge added to your bag.",
+-	BuyDefence = "Defence is active.",
+-	Sabotage = "Sabotage sent.",
++	BuyDefence = "Defence is active. Your child can recover safely.",
++	Sabotage = "Attempt sent. Watch for the result.",
+ }
+ 
+ function Format.number(value: number?): string
+@@ -53,6 +53,13 @@ function Format.time(seconds: number?): string
+ 	return string.format("%d:%02d", math.floor(total / 60), total % 60)
+ end
+ 
++function Format.countdown(endsAt: number?, now: number?): string
++	if type(endsAt) ~= "number" then
++		return "soon"
++	end
++	return Format.time(math.max(0, endsAt - (tonumber(now) or 0)))
++end
++
+ function Format.title(id: string?): string
+ 	if type(id) ~= "string" or id == "" then
+ 		return "Unknown"
+@@ -122,39 +129,52 @@ function Format.noticeText(
+ ): (string, string)
+ 	local kind = notice.kind
+ 	if kind == "Sabotage" then
+-		local attacker = resolveName(notice.attackerUserId)
++		local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
+ 		local victim = resolveName(notice.targetUserId)
+-		local item = labelFor(notice.itemId)
+-		local iAmAttacker = notice.attackerUserId == myUserId
+-		local outcome = notice.outcome
+-		if outcome == "disruption" then
+-			if iAmAttacker then
+-				return "You hit " .. victim .. "'s child with the " .. item .. ". Disruption!", "good"
+-			end
+-			return attacker .. " hit your child with the " .. item .. ". Your child is recovering.", "bad"
+-		elseif outcome == "minor_benefit" then
+-			if iAmAttacker then
+-				return "The " .. item .. " backfired. " .. victim .. "'s child gained a small bonus.", "warn"
++			local item = labelFor(notice.itemId)
++			local iAmAttacker = notice.attackerUserId == myUserId
++			local iAmVictim = notice.targetUserId == myUserId
++			local outcome = notice.outcome
++			if outcome == "disruption" then
++				if iAmAttacker then
++					return "You disrupted " .. victim .. "'s child with the " .. item .. ". +5 Menace; the effect will wear off.", "good"
++				end
++				if iAmVictim then
++					return attacker .. " disrupted your child with the " .. item .. ". Recovery is temporary—keep playing.", "bad"
++				end
++				return attacker .. " disrupted " .. victim .. "'s child with the " .. item .. ".", "info"
++			elseif outcome == "minor_benefit" then
++				if iAmAttacker then
++					return "Backfire! Your " .. item .. " gave " .. victim .. "'s child a small bonus. No Menace awarded.", "warn"
++				end
++				if iAmVictim then
++					return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
++				end
++				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Small bonus awarded.", "info"
++			elseif outcome == "major_benefit" then
++				if iAmAttacker then
++					return "Major backfire! Your " .. item .. " gave " .. victim .. "'s child a big bonus. No Menace awarded.", "warn"
++				end
++				if iAmVictim then
++					return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
++				end
++				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Major bonus awarded.", "info"
++			elseif outcome == "blocked" then
++				if iAmAttacker then
++					return victim .. "'s defence blocked the " .. item .. ". No effect, no reward, no charge used.", "bad"
++				end
++				if iAmVictim then
++					return attacker .. " tried the " .. item .. ". Your defence blocked it—your child is safe.", "good"
++				end
++				return attacker .. "'s " .. item .. " was blocked by " .. victim .. "'s defence.", "info"
+ 			end
+-			return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
+-		elseif outcome == "major_benefit" then
+-			if iAmAttacker then
+-				return "The " .. item .. " backfired badly. " .. victim .. "'s child gained a big bonus.", "warn"
+-			end
+-			return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
+-		elseif outcome == "blocked" then
+-			if iAmAttacker then
+-				return victim .. "'s child was defended. The " .. item .. " did nothing.", "bad"
+-			end
+-			return attacker .. " tried the " .. item .. " on your child. Your defence blocked it.", "good"
+-		end
+-		return attacker .. " and " .. victim .. " had a sabotage moment.", "info"
+-	elseif kind == "Defence" then
+-		local item = labelFor(notice.itemId)
+-		local attacker = resolveName(notice.attackerUserId)
++			return "Sabotage between " .. attacker .. " and " .. victim .. " had no recorded result.", "info"
++		elseif kind == "Defence" then
++			local item = labelFor(notice.itemId)
++			local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
+ 		if notice.outcome == "blocked" then
+ 			if notice.targetUserId == myUserId then
+-				return "Your " .. item .. " blocked " .. attacker .. ".", "good"
++					return "Your " .. item .. " blocked " .. attacker .. "'s attack. Your child is safe.", "good"
+ 			end
+ 			return attacker .. "'s " .. item .. " blocked an attack.", "info"
+ 		end
+@@ -162,15 +182,22 @@ function Format.noticeText(
+ 	elseif kind == "Competition" then
+ 		local event = labelFor(notice.eventId)
+ 		if notice.outcome == "announced" then
+-			return event .. " is starting soon. Get your child ready!", "info"
+-		elseif notice.outcome == "resolved" then
+-			local winner = notice.winnerName
+-			if not winner or winner == "" then
+-				winner = resolveName(notice.winnerUserId)
++				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
++			elseif notice.outcome == "resolved" then
++				local winner = notice.winnerName
++				if not winner or winner == "" then
++					if notice.winnerUserId then
++						winner = resolveName(notice.winnerUserId)
++					else
++						return event .. " ended without a recorded winner. No reward was issued.", "warn"
++					end
++				end
++				if notice.winnerUserId == myUserId then
++					return "You won the " .. event .. "! Your event reward was delivered once.", "good"
++				end
++				return winner .. " won the " .. event .. ". Their event reward was delivered once.", "info"
+ 			end
+-			return winner .. " won the " .. event .. "!", "good"
+-		end
+-		return event .. " update.", "info"
++			return event .. " is idle. The next competition will be announced soon.", "info"
+ 	end
+ 	return "Something happened in the neighbourhood.", "info"
+ end
+diff --git a/src/client/UI/Hud.lua b/src/client/UI/Hud.lua
+index f7e7dd8..0e6dd82 100644
+--- a/src/client/UI/Hud.lua
++++ b/src/client/UI/Hud.lua
+@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
+ local Util = require(script.Parent.Util)
+ local Theme = require(script.Parent.Theme)
+ local Format = require(script.Parent.Format)
++local Config = require(script.Parent.Config)
+ 
+ local Hud = {}
+ Hud.__index = Hud
+@@ -94,6 +95,32 @@ function Hud.new(parent: Instance, store: any): any
+ 		Parent = activity,
+ 	})
+ 
++	self.firstMinute = Util.panel({
++		Name = "FirstMinuteGuide",
++		Size = UDim2.fromOffset(460, 96),
++		Position = UDim2.fromOffset(24, 92),
++		BackgroundColor3 = Theme.Colors.raised,
++		Parent = self.root,
++	})
++	self.guideTitle = Util.label({
++		Text = "START HERE",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.small,
++		TextColor3 = Theme.Colors.accent,
++		Position = UDim2.fromOffset(16, 10),
++		Size = UDim2.fromOffset(428, 20),
++		Parent = self.firstMinute,
++	})
++	self.guideText = Util.label({
++		Text = "Open SHOP: buy the affordable Textbook.",
++		Font = Theme.Fonts.body,
++		TextSize = Theme.Text.body,
++		TextWrapped = true,
++		Position = UDim2.fromOffset(16, 32),
++		Size = UDim2.fromOffset(428, 52),
++		Parent = self.firstMinute,
++	})
++
+ 	self.protection = Util.panel({
+ 		Size = UDim2.fromOffset(280, 80),
+ 		AnchorPoint = Vector2.new(1, 0),
+@@ -149,6 +176,33 @@ function Hud.new(parent: Instance, store: any): any
+ 	return self
+ end
+ 
++function Hud:setPortrait(portrait: boolean)
++	local cashPanel = self.cashValue.Parent
++	local menacePanel = self.menaceValue.Parent
++	local activityPanel = self.activityValue.Parent
++		if portrait then
++			self.root.Position = UDim2.fromOffset(0, 18)
++		cashPanel.Size = UDim2.fromOffset(260, 80)
++		menacePanel.Size = UDim2.fromOffset(260, 80)
++		menacePanel.Position = UDim2.fromOffset(300, 0)
++			activityPanel.Size = UDim2.fromOffset(300, 80)
++			self.firstMinute.Size = UDim2.fromOffset(460, 104)
++			self.firstMinute.Position = UDim2.fromOffset(18, 92)
++			self.guideText.Size = UDim2.fromOffset(428, 60)
++			self.protection.Position = UDim2.new(1, -18, 0, 88)
++		else
++		self.root.Position = UDim2.fromOffset(0, 44)
++		cashPanel.Size = UDim2.fromOffset(232, 80)
++		menacePanel.Size = UDim2.fromOffset(232, 80)
++		menacePanel.Position = UDim2.fromOffset(268, 0)
++			activityPanel.Size = UDim2.fromOffset(340, 80)
++			self.firstMinute.Size = UDim2.fromOffset(460, 96)
++			self.firstMinute.Position = UDim2.fromOffset(24, 92)
++			self.guideText.Size = UDim2.fromOffset(428, 52)
++			self.protection.Position = UDim2.new(1, -24, 0, 0)
++	end
++end
++
+ function Hud:setVisible(visible: boolean)
+ 	self.root.Visible = visible
+ end
+@@ -179,20 +233,40 @@ function Hud:render(state: any)
+ 		self.activityValue.TextColor3 = Theme.Colors.text
+ 		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
+ 	end
+-	self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
+-	self:renderClock(state)
++		self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
++		local starterCharges = state.sabotageCharges[Config.StarterSabotageId] or 0
++		local paidCharges = 0
++		for id, count in state.sabotageCharges do
++			if id ~= Config.StarterSabotageId then
++				paidCharges += count
++			end
++		end
++		if not state.ready then
++			self.guideText.Text = "Your house is loading. Your first purchase and free trick will appear here."
++		elseif not state.ownedItems[Config.FirstPurchaseId] then
++			self.guideTitle.Text = "START HERE  ·  FIRST PURCHASE"
++			self.guideText.Text = "Open SHOP and buy the affordable Textbook. Then tap SABOTAGE for the free starter trick."
++		else
++			self.guideTitle.Text = "NEXT MOVE  ·  FREE STARTER TRICK"
++			self.guideText.Text = "Tap SABOTAGE, select a neighbour, and use Suspicious Candy. Free attempts: ready. Paid charges: " .. tostring(paidCharges) .. "."
++		end
++		self.guideText.Text = self.guideText.Text .. "  Starter: " .. (starterCharges > 0 and "READY" or "FREE")
++		self:renderClock(state)
+ end
+ 
+ function Hud:renderClock(state: any)
+ 	local now = Workspace:GetServerTimeNow()
+-	local protection = state.protection
+-	local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
+-	if remaining > 0 then
+-		self.protection.Visible = true
+-		local kind = protection.kind and Format.title(protection.kind) or "Protected"
++		local protection = state.protection
++		local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
++		if remaining > 0 then
++			self.protection.Visible = true
++			self.protectionValue.TextColor3 = Theme.Colors.accent
++			local kind = protection.kind and Format.title(protection.kind) or "Protected"
+ 		self.protectionValue.Text = kind .. " · " .. Format.time(remaining)
+-	else
+-		self.protection.Visible = false
++		else
++			self.protection.Visible = true
++			self.protectionValue.Text = "No protection"
++			self.protectionValue.TextColor3 = Theme.Colors.warn
+ 	end
+ 
+ 	local competition = state.competition or { phase = "idle" }
+diff --git a/src/client/UI/Notices.lua b/src/client/UI/Notices.lua
+index 5796999..03fee50 100644
+--- a/src/client/UI/Notices.lua
++++ b/src/client/UI/Notices.lua
+@@ -25,6 +25,7 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 	self.userId = userId
+ 	self.catalog = nil
+ 	self.cards = {}
++	self.recentNoticeKeys = {}
+ 
+ 	self.feed = Util.create("Frame", {
+ 		Name = "NoticeFeed",
+@@ -96,6 +97,24 @@ function Notices.new(parent: Instance, net: any, userId: number): any
+ 	return self
+ end
+ 
++function Notices:setPortrait(portrait: boolean)
++	if portrait then
++		self.feed.Position = UDim2.new(1, -14, 0, 112)
++		self.feed.Size = UDim2.fromOffset(420, 0)
++		self.alertFrame.Size = UDim2.fromOffset(980, 116)
++		self.alertText.Size = UDim2.fromOffset(932, 116)
++		self.toastFrame.Size = UDim2.fromOffset(980, 72)
++		self.toastText.Size = UDim2.fromOffset(948, 72)
++	else
++		self.feed.Position = UDim2.new(1, -24, 0, 96)
++		self.feed.Size = UDim2.fromOffset(360, 0)
++		self.alertFrame.Size = UDim2.fromOffset(640, 96)
++		self.alertText.Size = UDim2.fromOffset(592, 96)
++		self.toastFrame.Size = UDim2.fromOffset(620, 58)
++		self.toastText.Size = UDim2.fromOffset(588, 58)
++	end
++end
++
+ -- Hides the feed and toast while a full panel is open.
+ function Notices:setAmbient(visible: boolean)
+ 	self.feed.Visible = visible
+@@ -127,6 +146,23 @@ function Notices:labelFor(id: string?): string
+ 	return Format.title(id)
+ end
+ 
++function Notices:noticeKey(notice: any): string?
++	if type(notice) ~= "table" or type(notice.kind) ~= "string" then
++		return nil
++	end
++	-- Server retries can deliver an identical Notice more than once. Include all
++	-- contracted identity fields, while allowing distinct outcomes in one event.
++	return table.concat({
++		notice.kind,
++		tostring(notice.eventId or ""),
++		tostring(notice.attackerUserId or ""),
++		tostring(notice.targetUserId or ""),
++		tostring(notice.itemId or ""),
++		tostring(notice.outcome or ""),
++		tostring(notice.winnerUserId or ""),
++	}, "|")
++end
++
+ function Notices:toast(message: string, tone: string?)
+ 	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
+ 	self.toastToken += 1
+@@ -225,6 +261,28 @@ function Notices:alert(message: string, tone: string?)
+ end
+ 
+ function Notices:handleNotice(notice: any)
++	local key = self:noticeKey(notice)
++	if not key then
++		return
++	end
++	local now = os.clock()
++	local previous = self.recentNoticeKeys[key]
++	if previous and now - previous < 3 then
++		return
++	end
++	self.recentNoticeKeys[key] = now
++	-- Keep this bounded even if a noisy server sends many unique notices.
++	local recentCount = 0
++	for seenKey, seenAt in self.recentNoticeKeys do
++		if now - seenAt > 30 then
++			self.recentNoticeKeys[seenKey] = nil
++		else
++			recentCount += 1
++		end
++	end
++	if recentCount > 64 then
++		self.recentNoticeKeys[key] = nil
++	end
+ 	local text, tone = Format.noticeText(notice, self.userId, function(userId)
+ 		return self:resolveName(userId)
+ 	end, function(id)
+diff --git a/src/client/UI/Shop.lua b/src/client/UI/Shop.lua
+index 238de7c..a15f7a1 100644
+--- a/src/client/UI/Shop.lua
++++ b/src/client/UI/Shop.lua
+@@ -191,6 +191,21 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
+ 	return self
+ end
+ 
++function Shop:setPortrait(portrait: boolean)
++	if portrait then
++		-- Keep the modal inside the scaled canvas and leave a usable touch margin.
++		self.panel.Size = UDim2.fromOffset(1160, 660)
++		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
++		self.scroll.Position = UDim2.fromOffset(28, 164)
++		self.scroll.Size = UDim2.new(1, -56, 1, -236)
++	else
++		self.panel.Size = UDim2.fromOffset(960, 620)
++		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
++		self.scroll.Position = UDim2.fromOffset(28, 164)
++		self.scroll.Size = UDim2.new(1, -56, 1, -236)
++	end
++end
++
+ function Shop:setCatalog(catalog: any)
+ 	self.catalog = catalog
+ 	self:setTab(self.tab)
+@@ -262,16 +277,26 @@ function Shop:rebuild()
+ 			Size = UDim2.fromOffset(260, 52),
+ 			Parent = card,
+ 		})
+-		local status = Util.label({
+-			Text = "",
+-			Font = Theme.Fonts.body,
+-			TextSize = Theme.Text.small,
+-			TextColor3 = Theme.Colors.dim,
+-			Position = UDim2.fromOffset(14, 94),
+-			Size = UDim2.fromOffset(260, 20),
+-			Parent = card,
+-		})
+-		local button = Util.button({
++			local status = Util.label({
++				Text = "",
++				Font = Theme.Fonts.body,
++				TextSize = Theme.Text.small,
++				TextColor3 = Theme.Colors.dim,
++				Position = UDim2.fromOffset(14, 94),
++				Size = UDim2.fromOffset(260, 20),
++				Parent = card,
++			})
++			local firstBadge = Util.label({
++				Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
++				Font = Theme.Fonts.header,
++				TextSize = 11,
++				TextColor3 = Theme.Colors.cash,
++				TextXAlignment = Enum.TextXAlignment.Right,
++				Position = UDim2.fromOffset(140, 10),
++				Size = UDim2.fromOffset(134, 18),
++				Parent = card,
++			})
++			local button = Util.button({
+ 			Text = "Buy",
+ 			Size = UDim2.fromOffset(260, 56),
+ 			Position = UDim2.fromOffset(14, 120),
+@@ -280,11 +305,12 @@ function Shop:rebuild()
+ 			TextColor3 = Theme.Colors.bg,
+ 			Parent = card,
+ 		})
+-		local record = {
+-			entry = entry,
+-			button = button,
+-			status = status,
+-		}
++			local record = {
++				entry = entry,
++				button = button,
++				status = status,
++				firstBadge = firstBadge,
++			}
+ 		button.Activated:Connect(function()
+ 			self:buy(record)
+ 		end)
+@@ -322,9 +348,10 @@ function Shop:refresh()
+ 		local enabled = state.ready == true and not pending
+ 		local buttonText = "Buy"
+ 		local statusText = Format.cost(entry)
+-		local statusColor = Theme.Colors.dim
+-		local buttonColor = Theme.Colors.accent
+-		local buttonTextColor = Theme.Colors.bg
++			local statusColor = Theme.Colors.dim
++			local buttonColor = Theme.Colors.accent
++			local buttonTextColor = Theme.Colors.bg
++			local cardStroke = button.Parent:FindFirstChildOfClass("UIStroke")
+ 
+ 		if not state.ready then
+ 			statusText = "Connecting..."
+@@ -339,24 +366,27 @@ function Shop:refresh()
+ 		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
+ 			statusText = "Starter trick. Always free."
+ 			statusColor = Theme.Colors.warn
+-			buttonText = "No purchase needed"
+-			enabled = false
+-			buttonColor = Theme.Colors.raised
+-			buttonTextColor = Theme.Colors.dim
+-		else
++				buttonText = "No purchase needed"
++				 enabled = false
++				buttonColor = Theme.Colors.raised
++				buttonTextColor = Theme.Colors.dim
++			else
+ 			local charges = self.store:charges(id)
+ 			if entry.kind == "sabotage" then
+ 				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
+ 			end
+ 			local affordable, shortfall = self:isAffordable(entry, state)
+-			if not affordable then
+-				enabled = false
+-				statusText = shortfall
+-				statusColor = Theme.Colors.warn
+-				buttonText = "Need more"
+-				buttonColor = Theme.Colors.raised
+-				buttonTextColor = Theme.Colors.dim
+-			end
++				if not affordable then
++					enabled = false
++					statusText = shortfall
++					statusColor = Theme.Colors.warn
++					buttonText = "Need more"
++					buttonColor = Theme.Colors.raised
++					buttonTextColor = Theme.Colors.dim
++				elseif entry.id == "textbook" then
++					statusText = Format.cost(entry) .. "  ·  Best first buy"
++					buttonText = "BUY FIRST ITEM"
++				end
+ 		end
+ 		if pending then
+ 			buttonText = "Sending..."
+@@ -368,9 +398,17 @@ function Shop:refresh()
+ 		button.BackgroundColor3 = buttonColor
+ 		button.TextColor3 = buttonTextColor
+ 		button.BackgroundTransparency = enabled and 0 or 0.25
+-		status.Text = statusText
+-		status.TextColor3 = statusColor
+-	end
++			status.Text = statusText
++			status.TextColor3 = statusColor
++			local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
++			if record.firstBadge then
++				record.firstBadge.Visible = firstPurchase
++			end
++			if cardStroke then
++				cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
++				cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
++			end
++		end
+ end
+ 
+ function Shop:buy(record: any)
+diff --git a/src/client/UI/Targeting.lua b/src/client/UI/Targeting.lua
+index 93cf922..09971e5 100644
+--- a/src/client/UI/Targeting.lua
++++ b/src/client/UI/Targeting.lua
+@@ -154,6 +154,22 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
+ 	return self
+ end
+ 
++function Targeting:setPortrait(portrait: boolean)
++	if portrait then
++		self.panel.Size = UDim2.fromOffset(620, 660)
++		self.panel.Position = UDim2.new(1, -18, 0.5, 0)
++		self.targetScroll.Size = UDim2.fromOffset(580, 228)
++		self.itemScroll.Size = UDim2.fromOffset(580, 136)
++		self.confirm.Size = UDim2.fromOffset(580, 72)
++	else
++		self.panel.Size = UDim2.fromOffset(480, 600)
++		self.panel.Position = UDim2.new(1, -24, 0.5, 0)
++		self.targetScroll.Size = UDim2.fromOffset(440, 228)
++		self.itemScroll.Size = UDim2.fromOffset(440, 136)
++		self.confirm.Size = UDim2.fromOffset(440, 72)
++	end
++end
++
+ function Targeting:setCatalog(catalog: any)
+ 	self.catalog = catalog
+ 	self:buildChips()
+@@ -287,6 +303,12 @@ function Targeting:refreshConfirm()
+ 	local remaining = math.max(0, self.cooldownUntil - now)
+ 	local targetName = self:selectedTargetName()
+ 	local itemLabel = self:selectedItemLabel()
++	local paidCharges = 0
++	for id, count in self.store:get().sabotageCharges do
++		if id ~= Config.StarterSabotageId then
++			paidCharges += count
++		end
++	end
+ 	local enabled = false
+ 	if remaining > 0 then
+ 		self.confirm.Text = "Ready in " .. Format.time(remaining)
+@@ -302,6 +324,15 @@ function Targeting:refreshConfirm()
+ 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
+ 		enabled = true
+ 	end
++	if remaining <= 0 and self.store:isReady() then
++		if not targetName then
++			self:setStatus("Pick a neighbour. Starter trick: FREE and ready.", "info")
++		elseif not self.selectedItemId then
++			self:setStatus(targetName .. " selected. Choose a trick; paid charges: " .. tostring(paidCharges) .. ".", "info")
++		elseif self.selectedItemId == Config.StarterSabotageId then
++			self:setStatus(targetName .. " selected. Free starter trick ready.", "good")
++		end
++	end
+ 	if self.net:isPending("Sabotage", { itemId = self.selectedItemId, targetUserId = self.selectedUserId }) then
+ 		self.confirm.Text = "Sending..."
+ 		enabled = false
+-- 
+2.55.0
+
+
+From c77ba7dd06cb4b64947eb3efc363e093bd34ec05 Mon Sep 17 00:00:00 2001
+From: MassGethu <Aveng.ind18@gmail.com>
+Date: Sun, 29 Nov 2026 23:32:51 +0530
+Subject: [PATCH 5/5] feat(ui): open Shop and Competition from world prompts
+ with results card
+
+Handle ProximityPromptService.PromptTriggered for prompts tagged with a
+UiPanel attribute (keyboard E, gamepad ButtonX, touch). Add a competition
+panel with server-time countdowns and a RoundResultsGui-style results card
+naming the winner and competition type. Label competitions by typeId
+instead of the opaque server eventId, and align fixtures with that shape.
+
+Co-authored-by: Manus <dev-agent@manus.ai>
+---
+ src/client/Main.client.lua         |  32 +++-
+ src/client/UI/CompetitionPanel.lua | 273 +++++++++++++++++++++++++++++
+ src/client/UI/Fixtures.lua         |   8 +-
+ src/client/UI/Format.lua           |  29 ++-
+ src/client/UI/Hud.lua              |   4 +-
+ 5 files changed, 338 insertions(+), 8 deletions(-)
+ create mode 100644 src/client/UI/CompetitionPanel.lua
+
+diff --git a/src/client/Main.client.lua b/src/client/Main.client.lua
+index 481c794..fba26f9 100644
+--- a/src/client/Main.client.lua
++++ b/src/client/Main.client.lua
+@@ -6,6 +6,7 @@
+ -- renders server snapshots. It never changes Cash, Menace, items or rewards.
+ 
+ local Players = game:GetService("Players")
++local ProximityPromptService = game:GetService("ProximityPromptService")
+ local UserInputService = game:GetService("UserInputService")
+ 
+ local player = Players.LocalPlayer
+@@ -22,6 +23,7 @@ local Notices = require(UI.Notices)
+ local Shop = require(UI.Shop)
+ local Targeting = require(UI.Targeting)
+ local Controls = require(UI.Controls)
++local CompetitionPanel = require(UI.CompetitionPanel)
+ 
+ local screen = Instance.new("ScreenGui")
+ screen.Name = "RaiseAUselessChildUI"
+@@ -50,6 +52,7 @@ local hud
+ local controls
+ local shop
+ local targeting
++local competition
+ 
+ local function isPortrait(viewport: Vector2): boolean
+ 	return viewport.X < viewport.Y or viewport.X < 700
+@@ -76,6 +79,9 @@ local function resize()
+ 	if notices then
+ 		notices:setPortrait(portrait)
+ 	end
++	if competition then
++		competition:setPortrait(portrait)
++	end
+ end
+ 
+ resize()
+@@ -104,12 +110,13 @@ end)
+ hud = Hud.new(canvas, store)
+ notices = Notices.new(canvas, net, player.UserId)
+ controls = Controls.new(canvas, shop, targeting)
++competition = CompetitionPanel.new(canvas, store, player.UserId)
+ resize()
+ 
+ -- While a full panel is open, the HUD, action bar and ambient notices step
+ -- aside so the panel has the screen to itself. Alerts stay on top.
+ local function refreshChrome()
+-	local panelOpen = shop.isOpen or targeting.isOpen
++	local panelOpen = shop.isOpen or targeting.isOpen or competition.isOpen
+ 	hud:setVisible(not panelOpen)
+ 	controls:setBarVisible(not panelOpen)
+ 	notices:setAmbient(not panelOpen)
+@@ -118,6 +125,29 @@ shop.onOpen = refreshChrome
+ shop.onClose = refreshChrome
+ targeting.onOpen = refreshChrome
+ targeting.onClose = refreshChrome
++competition.onOpen = refreshChrome
++competition.onClose = refreshChrome
++
++-- World ProximityPrompts (Workspace.Neighbourhood.Shop.Counter.ShopPrompt and
++-- CompetitionArea.EntryBoard.CompetitionPrompt) carry a UiPanel attribute.
++-- The engine supplies keyboard (E), gamepad (ButtonX) and touch activation;
++-- prompts only open local panels, and every mutation still goes through
++-- ActionRequest.
++ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
++	if triggeringPlayer ~= player then
++		return
++	end
++	local panel = prompt:GetAttribute("UiPanel")
++	if panel == "Shop" then
++		targeting:close()
++		competition:close()
++		shop:open()
++	elseif panel == "Competition" then
++		shop:close()
++		targeting:close()
++		competition:open()
++	end
++end)
+ 
+ task.spawn(function()
+ 	net:start()
+diff --git a/src/client/UI/CompetitionPanel.lua b/src/client/UI/CompetitionPanel.lua
+new file mode 100644
+index 0000000..688e429
+--- /dev/null
++++ b/src/client/UI/CompetitionPanel.lua
+@@ -0,0 +1,273 @@
++--!strict
++-- Competition panel and results card.
++--
++-- Opened from the CompetitionArea ProximityPrompt. Everything shown comes
++-- from the server snapshot's CompetitionState ({eventId?, typeId?, phase,
++-- endsAt?, winnerUserId?}); countdowns use Workspace:GetServerTimeNow so all
++-- clients agree. When a competition resolves, a results card adapted from
++-- the School UI donor's RoundResultsGui (dim backdrop, large white title,
++-- grey winner line) appears briefly. Meaning is carried by text, not sound.
++
++local Players = game:GetService("Players")
++local UserInputService = game:GetService("UserInputService")
++local Workspace = game:GetService("Workspace")
++
++local Theme = require(script.Parent.Theme)
++local Util = require(script.Parent.Util)
++local Format = require(script.Parent.Format)
++
++local CompetitionPanel = {}
++CompetitionPanel.__index = CompetitionPanel
++
++local RESULTS_SECONDS = 6
++
++function CompetitionPanel.new(parent: Instance, store: any, userId: number): any
++	local self = setmetatable({}, CompetitionPanel)
++	self.store = store
++	self.userId = userId
++	self.isOpen = false
++	self.lastResolvedEventId = nil
++	self.onOpen = nil
++	self.onClose = nil
++
++	self.root = Util.create("Frame", {
++		Name = "CompetitionPanel",
++		BackgroundTransparency = 1,
++		Size = UDim2.fromScale(1, 1),
++		Visible = false,
++		ZIndex = 30,
++		Parent = parent,
++	})
++	local backdrop = Util.create("TextButton", {
++		Name = "Backdrop",
++		AutoButtonColor = false,
++		Text = "",
++		BackgroundColor3 = Color3.new(0, 0, 0),
++		BackgroundTransparency = 0.5,
++		BorderSizePixel = 0,
++		Size = UDim2.fromScale(1, 1),
++		ZIndex = 30,
++		Parent = self.root,
++	}) :: TextButton
++	backdrop.Activated:Connect(function()
++		self:close()
++	end)
++
++	self.card = Util.panel({
++		Name = "Card",
++		AnchorPoint = Vector2.new(0.5, 0.5),
++		Position = UDim2.fromScale(0.5, 0.5),
++		Size = UDim2.fromOffset(520, 300),
++		ZIndex = 31,
++		Parent = self.root,
++	})
++	Util.padding(Theme.Padding * 1.5).Parent = self.card
++	self.cardScale = Util.create("UIScale", { Scale = 1, Parent = self.card }) :: UIScale
++
++	self.title = Util.label({
++		Name = "Title",
++		Font = Theme.Fonts.title,
++		TextSize = Theme.Text.title,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		Size = UDim2.new(1, 0, 0, 40),
++		Position = UDim2.fromOffset(0, 0),
++		ZIndex = 32,
++		Parent = self.card,
++	})
++	self.status = Util.label({
++		Name = "Status",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextColor3 = Theme.Colors.warn,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		TextWrapped = true,
++		Size = UDim2.new(1, 0, 0, 56),
++		Position = UDim2.fromOffset(0, 52),
++		ZIndex = 32,
++		Parent = self.card,
++	})
++	self.detail = Util.label({
++		Name = "Detail",
++		TextColor3 = Theme.Colors.dim,
++		TextXAlignment = Enum.TextXAlignment.Center,
++		TextWrapped = true,
++		Size = UDim2.new(1, 0, 0, 60),
++		Position = UDim2.fromOffset(0, 116),
++		ZIndex = 32,
++		Parent = self.card,
++	})
++	self.closeButton = Util.button({
++		Name = "Close",
++		Text = "Close",
++		AnchorPoint = Vector2.new(0.5, 1),
++		Position = UDim2.new(0.5, 0, 1, 0),
++		Size = UDim2.fromOffset(200, 56),
++		ZIndex = 32,
++		Parent = self.card,
++	})
++	self.closeButton.Activated:Connect(function()
++		self:close()
++	end)
++
++	-- Results card (RoundResultsGui pattern), independent of the panel.
++	self.results = Util.create("Frame", {
++		Name = "RoundResults",
++		BackgroundColor3 = Color3.new(0, 0, 0),
++		BackgroundTransparency = 0.5,
++		BorderSizePixel = 0,
++		AnchorPoint = Vector2.new(0.5, 0),
++		Position = UDim2.new(0.5, 0, 0, 120),
++		Size = UDim2.fromOffset(560, 130),
++		Visible = false,
++		ZIndex = 40,
++		Parent = parent,
++	})
++	Util.corner(Theme.Radius).Parent = self.results
++	self.resultsTitle = Util.label({
++		Name = "VictoryDefeatLabel",
++		Font = Theme.Fonts.title,
++		TextSize = 40,
++		TextColor3 = Color3.new(1, 1, 1),
++		TextXAlignment = Enum.TextXAlignment.Center,
++		Size = UDim2.new(1, 0, 0, 64),
++		Position = UDim2.fromOffset(0, 8),
++		ZIndex = 41,
++		Parent = self.results,
++	})
++	self.resultsWinner = Util.label({
++		Name = "WinnerLabel",
++		Font = Theme.Fonts.header,
++		TextSize = Theme.Text.header,
++		TextColor3 = Color3.fromRGB(174, 174, 174),
++		TextXAlignment = Enum.TextXAlignment.Center,
++		TextWrapped = true,
++		Size = UDim2.new(1, -24, 0, 48),
++		Position = UDim2.fromOffset(12, 72),
++		ZIndex = 41,
++		Parent = self.results,
++	})
++
++	UserInputService.InputBegan:Connect(function(input, processed)
++		if processed or not self.isOpen then
++			return
++		end
++		if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape then
++			self:close()
++		end
++	end)
++
++	store:subscribe(function(state)
++		self:onState(state)
++	end)
++	task.spawn(function()
++		while true do
++			task.wait(0.25)
++			if self.isOpen then
++				self:render(self.store:get())
++			end
++		end
++	end)
++	return self
++end
++
++function CompetitionPanel:setPortrait(portrait: boolean)
++	self.card.Size = if portrait then UDim2.fromOffset(440, 330) else UDim2.fromOffset(520, 300)
++	self.results.Size = if portrait then UDim2.fromOffset(440, 150) else UDim2.fromOffset(560, 130)
++end
++
++local function winnerName(userId: number?): string
++	if userId == nil then
++		return "Nobody"
++	end
++	local winner = Players:GetPlayerByUserId(userId)
++	return winner and winner.DisplayName or "Another player"
++end
++
++function CompetitionPanel:render(state: any)
++	local competition = state and state.competition or { phase = "idle" }
++	local label = Format.competitionLabel(competition.typeId, competition.eventId)
++	if competition.phase == "announced" then
++		local left = competition.endsAt and math.max(0, competition.endsAt - Workspace:GetServerTimeNow()) or 0
++		self.title.Text = label
++		self.status.TextColor3 = Theme.Colors.warn
++		self.status.Text = "Starts in " .. Format.time(left)
++		self.detail.Text = Format.competitionStat(competition.typeId)
++			.. ". Every ready player is entered automatically; the winner earns the event reward."
++	elseif competition.phase == "resolved" then
++		self.title.Text = label .. " results"
++		self.status.TextColor3 = Theme.Colors.cash
++		if competition.winnerUserId == self.userId then
++			self.status.Text = "You won!"
++		elseif competition.winnerUserId then
++			self.status.Text = winnerName(competition.winnerUserId) .. " won"
++		else
++			self.status.Text = "No winner this round"
++		end
++		self.detail.Text = Format.competitionStat(competition.typeId) .. ". The next competition is announced soon."
++	else
++		self.title.Text = "School Showdown"
++		self.status.TextColor3 = Theme.Colors.dim
++		self.status.Text = "No competition right now"
++		self.detail.Text = "Maths Exams and Gaming Tournaments are announced here with a countdown. Train your child to win."
++	end
++end
++
++function CompetitionPanel:onState(state: any)
++	local competition = state and state.competition
++	if competition and competition.phase == "resolved" and competition.eventId ~= nil
++		and competition.eventId ~= self.lastResolvedEventId then
++		self.lastResolvedEventId = competition.eventId
++		self:showResults(competition)
++	end
++	if self.isOpen then
++		self:render(state)
++	end
++end
++
++function CompetitionPanel:showResults(competition: any)
++	local label = Format.competitionLabel(competition.typeId, competition.eventId)
++	if competition.winnerUserId == self.userId then
++		self.resultsTitle.Text = "Victory!"
++		self.resultsWinner.Text = "You won the " .. label
++	elseif competition.winnerUserId then
++		self.resultsTitle.Text = label
++		self.resultsWinner.Text = winnerName(competition.winnerUserId) .. " wins"
++	else
++		self.resultsTitle.Text = label
++		self.resultsWinner.Text = "No winner this round, so no reward was given"
++	end
++	self.results.Visible = true
++	local shownFor = competition.eventId
++	task.delay(RESULTS_SECONDS, function()
++		if self.lastResolvedEventId == shownFor then
++			self.results.Visible = false
++		end
++	end)
++end
++
++function CompetitionPanel:open()
++	if self.isOpen then
++		return
++	end
++	self.isOpen = true
++	self:render(self.store:get())
++	self.root.Visible = true
++	self.cardScale.Scale = 0.94
++	Util.tween(self.cardScale, 0.18, { Scale = 1 })
++	if self.onOpen then
++		self.onOpen()
++	end
++end
++
++function CompetitionPanel:close()
++	if not self.isOpen then
++		return
++	end
++	self.isOpen = false
++	self.root.Visible = false
++	if self.onClose then
++		self.onClose()
++	end
++end
++
++return CompetitionPanel
+diff --git a/src/client/UI/Fixtures.lua b/src/client/UI/Fixtures.lua
+index e609614..aa02c62 100644
+--- a/src/client/UI/Fixtures.lua
++++ b/src/client/UI/Fixtures.lua
+@@ -165,9 +165,9 @@ end
+ 
+ function Fixtures:simulateCompetition(phase: string)
+ 	if phase == "announced" then
+-		self.competition = { phase = "announced", eventId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
++		self.competition = { phase = "announced", eventId = "fixture:competition:1", typeId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
+ 	elseif phase == "resolved" then
+-		self.competition = { phase = "resolved", eventId = "maths_exam", winnerUserId = 1001 }
++		self.competition = { phase = "resolved", eventId = "fixture:competition:1", typeId = "maths_exam", winnerUserId = 1001 }
+ 	else
+ 		self.competition = { phase = "idle" }
+ 	end
+@@ -185,10 +185,10 @@ function Fixtures:start()
+ 	task.spawn(function()
+ 		while true do
+ 			task.wait(14)
+-			self.competition = { phase = "announced", eventId = "gaming_tournament", endsAt = workspace:GetServerTimeNow() + 10 }
++			self.competition = { phase = "announced", eventId = "fixture:competition:2", typeId = "gaming_tournament", endsAt = workspace:GetServerTimeNow() + 10 }
+ 			self:publish()
+ 			task.wait(10)
+-			self.competition = { phase = "resolved", eventId = "gaming_tournament", winnerUserId = 1001 }
++			self.competition = { phase = "resolved", eventId = "fixture:competition:2", typeId = "gaming_tournament", winnerUserId = 1001 }
+ 			self:publish()
+ 			task.wait(6)
+ 			self.competition = { phase = "idle" }
+diff --git a/src/client/UI/Format.lua b/src/client/UI/Format.lua
+index 882be45..72a1dee 100644
+--- a/src/client/UI/Format.lua
++++ b/src/client/UI/Format.lua
+@@ -71,6 +71,33 @@ function Format.title(id: string?): string
+ 	return #words > 0 and table.concat(words, " ") or "Unknown"
+ end
+ 
++-- Competitions are named by their type (maths_exam, gaming_tournament). The
++-- server eventId is an opaque "<server>:competition:<n>" key, so it is only
++-- used as a last resort and never shown raw.
++local COMPETITION_LABELS = {
++	maths_exam = "Maths Exam",
++	gaming_tournament = "Gaming Tournament",
++}
++
++function Format.competitionLabel(typeId: string?, eventId: string?): string
++	if type(typeId) == "string" and typeId ~= "" then
++		return COMPETITION_LABELS[typeId] or Format.title(typeId)
++	end
++	if type(eventId) == "string" and COMPETITION_LABELS[eventId] then
++		return COMPETITION_LABELS[eventId]
++	end
++	return "Competition"
++end
++
++function Format.competitionStat(typeId: string?): string
++	if typeId == "maths_exam" then
++		return "Highest Intelligence wins"
++	elseif typeId == "gaming_tournament" then
++		return "Highest Gaming wins"
++	end
++	return "Highest score wins"
++end
++
+ export type CatalogEntry = {
+ 	id: string,
+ 	label: string?,
+@@ -180,7 +207,7 @@ function Format.noticeText(
+ 		end
+ 		return "Your " .. item .. " is active.", "good"
+ 	elseif kind == "Competition" then
+-		local event = labelFor(notice.eventId)
++		local event = Format.competitionLabel(notice.itemId, notice.eventId)
+ 		if notice.outcome == "announced" then
+ 				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
+ 			elseif notice.outcome == "resolved" then
+diff --git a/src/client/UI/Hud.lua b/src/client/UI/Hud.lua
+index 0e6dd82..0351a8f 100644
+--- a/src/client/UI/Hud.lua
++++ b/src/client/UI/Hud.lua
+@@ -271,14 +271,14 @@ function Hud:renderClock(state: any)
+ 
+ 	local competition = state.competition or { phase = "idle" }
+ 	if competition.phase == "announced" then
+-		local event = Format.title(competition.eventId or competition.typeId)
++		local event = Format.competitionLabel(competition.typeId, competition.eventId)
+ 		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
+ 		self.banner.Visible = true
+ 		self.banner.BackgroundColor3 = Theme.Colors.raised
+ 		self.bannerText.TextColor3 = Theme.Colors.warn
+ 		self.bannerText.Text = event .. " starts in " .. Format.time(left)
+ 	elseif competition.phase == "resolved" then
+-		local event = Format.title(competition.eventId or competition.typeId)
++		local event = Format.competitionLabel(competition.typeId, competition.eventId)
+ 		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
+ 		local name = winner and winner.DisplayName or "Someone"
+ 		self.banner.Visible = true
+-- 
+2.55.0
+

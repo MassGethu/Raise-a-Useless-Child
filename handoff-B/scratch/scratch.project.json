@@ -1,0 +1,25 @@
+{
+  "name": "RAUC Scratch - Person B harness",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$path": "../../.worktrees/scratch-verify/src/shared" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "GameServer": { "$path": "../../.worktrees/scratch-verify/src/server" }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "ScratchHarness": { "$path": "harness" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "GameClient": { "$path": "../../.worktrees/scratch-verify/src/client" }
+      }
+    }
+  }
+}
