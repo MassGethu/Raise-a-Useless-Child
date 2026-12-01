@@ -77,8 +77,8 @@ Config.starterBaseStats = {
 }
 
 -- Extra Cash per payout tick (every baseIncomeInterval) while an item is the
--- stored activeItemId. Textbook brings a new player from 5 to 13 Cash per
--- 5 seconds immediately after the first purchase. Provisional.
+-- stored activeItemId. Proposed bonuses only: pinned Economy pays base income
+-- per eligible tick and does not yet consume this map.
 Config.itemIncome = {
 	textbook = 8,
 	art_kit = 10,
@@ -157,7 +157,7 @@ Config.sabotage = {
 	benefitStatKeys = { "intelligence", "gaming", "fitness", "happiness" },
 
 	-- Provisional charge limits. Economy.maxCharges bounds the profile;
-	-- this bounds how many charges one purchase session may stockpile.
+	-- this proposed lower cap is not consumed by the pinned Economy service.
 	maxChargesPerSabotage = 5,
 	freeSabotageId = "suspicious_candy",
 }
@@ -220,61 +220,65 @@ Config.competition = {
 -- is derived from the frozen constants and the grouped tables above so the
 -- two views cannot drift. Integration owns this mapping.
 
-local multiplayerSabotage = {}
-for sabotageId, seconds in (Config.sabotage.durations :: { [string]: number }) do
-	multiplayerSabotage[sabotageId] = {
-		effectId = sabotageId,
-		disruptionSeconds = seconds,
-		benefits = {
-			minor = {
-				benefitId = sabotageId,
-				statKey = Config.sabotage.benefits.minor.statKey,
-				delta = Config.sabotage.benefits.minor.delta,
+local isStudio = game:GetService("RunService"):IsStudio()
+local function projectMultiplayer(source: { [string]: any }): { [string]: any }
+	local short = isStudio and source.test.shortCompetitions == true
+	local multiplayerSabotage = {}
+	for sabotageId, seconds in (source.sabotage.durations :: { [string]: number }) do
+		multiplayerSabotage[sabotageId] = {
+			effectId = sabotageId,
+			disruptionSeconds = seconds,
+			benefits = {
+				minor = {
+					benefitId = sabotageId,
+					statKey = source.sabotage.benefits.minor.statKey,
+					delta = source.sabotage.benefits.minor.delta,
+				},
+				major = {
+					benefitId = sabotageId,
+					statKey = source.sabotage.benefits.major.statKey,
+					delta = source.sabotage.benefits.major.delta,
+				},
 			},
-			major = {
-				benefitId = sabotageId,
-				statKey = Config.sabotage.benefits.major.statKey,
-				delta = Config.sabotage.benefits.major.delta,
-			},
+		}
+	end
+
+	local multiplayerDefences = {}
+	for defenceId, seconds in (source.defence.durations :: { [string]: number }) do
+		multiplayerDefences[defenceId] = { durationSeconds = seconds }
+	end
+
+	local multiplayerCompetitions = {}
+	for competitionId, definition in (source.competition.types :: { [string]: any }) do
+		multiplayerCompetitions[competitionId] = {
+			statKey = definition.statKey,
+			cashReward = source.competition.rewards.winnerCash,
+			menaceReward = source.competition.rewards.winnerMenace,
+		}
+	end
+
+	return {
+		attackRangeStuds = source.sabotage.range,
+		attackerCooldownSeconds = source.sabotage.attackerCooldown,
+		victimCooldownSeconds = source.sabotage.victimCooldown,
+		starterProtectionSeconds = source.sabotage.starterProtection,
+		maxDisruptionSeconds = source.sabotage.maxDisruption,
+		pairRewardWindowSeconds = source.sabotage.rollingCap.window,
+		pairRewardLimit = source.sabotage.rollingCap.hits,
+		disruptiveMenaceReward = source.sabotage.disruptiveMenaceGrant,
+		-- Only Studio may select the short cadence.
+		competitionIntervalSeconds = if short then source.test.competitionIntervalSeconds else source.competition.productionIntervalSeconds,
+		competitionAnnouncementSeconds = if short then source.test.announcementSeconds else source.competition.announceSeconds,
+		outcomeWeights = {
+			disruption = source.sabotage.outcomeWeights.disruption,
+			minor_benefit = source.sabotage.outcomeWeights.minor_benefit,
+			major_benefit = source.sabotage.outcomeWeights.major_benefit,
 		},
+		sabotage = multiplayerSabotage,
+		defences = multiplayerDefences,
+		competitions = multiplayerCompetitions,
 	}
 end
-
-local multiplayerDefences = {}
-for defenceId, seconds in (Config.defence.durations :: { [string]: number }) do
-	multiplayerDefences[defenceId] = { durationSeconds = seconds }
-end
-
-local multiplayerCompetitions = {}
-for competitionId, definition in (Config.competition.types :: { [string]: any }) do
-	multiplayerCompetitions[competitionId] = {
-		statKey = definition.statKey,
-		cashReward = Config.competition.rewards.winnerCash,
-		menaceReward = Config.competition.rewards.winnerMenace,
-	}
-end
-
-Config.multiplayer = {
-	attackRangeStuds = ATTACK_RANGE,
-	attackerCooldownSeconds = ATTACKER_COOLDOWN,
-	victimCooldownSeconds = VICTIM_COOLDOWN,
-	starterProtectionSeconds = STARTER_PROTECTION,
-	maxDisruptionSeconds = MAX_DISRUPTION,
-	pairRewardWindowSeconds = ROLLING_CAP_WINDOW,
-	pairRewardLimit = ROLLING_CAP_HITS,
-	disruptiveMenaceReward = DISRUPTIVE_MENACE,
-	-- Placeholders replaced below once Config.test is defined.
-	competitionIntervalSeconds = Config.competition.productionIntervalSeconds,
-	competitionAnnouncementSeconds = Config.competition.announceSeconds,
-	outcomeWeights = {
-		disruption = WEIGHT_DISRUPTION,
-		minor_benefit = WEIGHT_MINOR,
-		major_benefit = WEIGHT_MAJOR,
-	},
-	sabotage = multiplayerSabotage,
-	defences = multiplayerDefences,
-	competitions = multiplayerCompetitions,
-}
 
 -- ---------------------------------------------------------------------------
 -- Persistence
@@ -312,13 +316,7 @@ Config.test = {
 
 -- One source per timing: Studio uses the short Config.test values, and live
 -- servers always use the production cadence from Config.competition.
-local multiplayerTuning = Config.multiplayer :: any
-if (Config.test :: any).shortCompetitions and game:GetService("RunService"):IsStudio() then
-	multiplayerTuning.competitionIntervalSeconds =
-		(Config.test :: any).competitionIntervalSeconds
-	multiplayerTuning.competitionAnnouncementSeconds =
-		(Config.test :: any).announcementSeconds
-end
+Config.multiplayer = projectMultiplayer(Config :: any)
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -344,36 +342,47 @@ local function deepMerge(base: { [string]: any }, overrides: { [string]: any }):
 	return merged
 end
 
--- Returns a copy of Config with `overrides` merged in. Overrides that change a
--- key's type are ignored so a malformed test config cannot break a service.
+-- Bind dot-call accessors to their owning config, never the original module.
+local function bindHelpers(c: { [string]: any })
+	c.disruptionSeconds = function(id: string): number
+		local seconds = c.sabotage.durations[id]
+		local cap = math.clamp(c.sabotage.maxDisruption, 0, MAX_DISRUPTION)
+		return math.clamp(if type(seconds) == "number" then seconds else cap, 0, cap)
+	end
+	c.defenceDuration = function(id: string): number?
+		return c.defence.durations[id]
+	end
+	c.itemIncomeFor = function(id: string?): number
+		return if id then c.itemIncome[id] or 0 else 0
+	end
+end
+
+-- The grouped fields are canonical. Legacy root aliases can still be overridden.
+local aliases: { [string]: string } = {
+	attackRange = "range", attackerCooldown = "attackerCooldown", victimCooldown = "victimCooldown",
+	starterProtection = "starterProtection", maxDisruption = "maxDisruption", disruptiveMenaceGrant = "disruptiveMenaceGrant",
+}
 function Config.resolve(overrides: { [string]: any }?): { [string]: any }
-	if type(overrides) ~= "table" then
-		return deepMerge(Config :: any, {})
+	local opts: { [string]: any } = if type(overrides) == "table" then overrides else {}
+	local resolved = deepMerge(Config :: any, opts)
+	local sabotage: { [string]: any } = if type(opts.sabotage) == "table" then opts.sabotage :: any else {}
+	for alias, field in aliases do
+		if type(sabotage[field]) ~= "number" and type(opts[alias]) == "number" then
+			resolved.sabotage[field] = opts[alias]
+		end
+		resolved[alias] = resolved.sabotage[field]
 	end
-	return deepMerge(Config :: any, overrides)
-end
-
--- Returns the disruption seconds for a sabotage id, clamped to the contract
--- ceiling. Unknown ids fall back to the ceiling.
-function Config.disruptionSeconds(sabotageId: string): number
-	local raw = Config.sabotage.durations[sabotageId]
-	local seconds = if type(raw) == "number" then raw else MAX_DISRUPTION
-	return math.clamp(seconds, 0, MAX_DISRUPTION)
-end
-
--- Returns the active seconds for a defence id, or nil for an unknown id.
-function Config.defenceDuration(defenceId: string): number?
-	local raw = Config.defence.durations[defenceId]
-	return if type(raw) == "number" then raw else nil
-end
-
--- Returns extra Cash per payout for an active item id, or 0.
-function Config.itemIncomeFor(itemId: string?): number
-	if type(itemId) ~= "string" then
-		return 0
+	resolved.npc.maxDisruption = resolved.sabotage.maxDisruption
+	if type(opts.persistenceMode) == "string" and not (type(opts.persistence) == "table" and type(opts.persistence.mode) == "string") then
+		resolved.persistence.mode = opts.persistenceMode
 	end
-	local raw = Config.itemIncome[itemId]
-	return if type(raw) == "number" then raw else 0
+	resolved.persistenceMode = resolved.persistence.mode
+	local tuning = projectMultiplayer(resolved)
+	-- Explicit B-shaped scratch overrides take priority for that consumer only.
+	resolved.multiplayer = if type(opts.multiplayer) == "table" then deepMerge(tuning, opts.multiplayer :: any) else tuning
+	bindHelpers(resolved)
+	return resolved
 end
 
+bindHelpers(Config :: any)
 return table.freeze(Config)
