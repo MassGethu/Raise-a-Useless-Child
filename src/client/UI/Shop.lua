@@ -45,6 +45,7 @@ function Shop.new(parent: Instance, ctx: any): any
 		elseif self.isOpen then self:close() end
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.B, Enum.KeyCode.ButtonY, Enum.KeyCode.Escape, Enum.KeyCode.ButtonB)
+	self.lastViewport = nil
 	self:responsive(parent.AbsoluteSize)
 	return self
 end
@@ -63,6 +64,17 @@ end
 function Shop:setTargets(rows: any) self.panels.sabotage:setTargets(rows) end
 function Shop:tick(now: number) self.panels.defence:tick(now) end
 function Shop:responsive(viewport: Vector2)
+	local changed = not self.lastViewport or self.lastViewport.X ~= viewport.X or self.lastViewport.Y ~= viewport.Y
+	if changed then
+		-- Device/orientation changes can preserve a stale canvas offset and hide the
+		-- first card beneath the tab row. Reset only on viewport changes so normal
+		-- user scrolling remains intact.
+		for _, host in pairs(self.hosts) do
+			local scroll = host:FindFirstChildWhichIsA("ScrollingFrame", true)
+			if scroll then scroll.CanvasPosition = Vector2.zero end
+		end
+		self.lastViewport = viewport
+	end
 	self.modal.Size = self.ctx.theme.modalSizing(viewport)
 end
 function Shop:setFeedback(text: string, tone: string?)
