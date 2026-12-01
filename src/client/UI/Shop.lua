@@ -32,8 +32,20 @@ function Shop.new(parent: Instance, ctx: any): any
 		self.buttons[tab.id] = t.button(self.modal, tab.label, function() self:open(tab.id) end, {
 			Name = tab.id .. "Tab", Position = UDim2.new((index - 1) / 3, 12, 0, 68), Size = UDim2.new(1 / 3, -16, 0, 44), ZIndex = 31})
 	end
-	self.content = t.create("Frame", {Name = "Content", Position = UDim2.fromOffset(12, 120), Size = UDim2.new(1, -24, 1, -132),
-		BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 31}, self.modal)
+		self.content = t.create("Frame", {Name = "Content", Position = UDim2.fromOffset(12, 120), Size = UDim2.new(1, -24, 1, -184),
+			BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 31}, self.modal)
+		self.settings = t.create("Frame", {Name = "PresentationSettings", AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 12, 1, -8), Size = UDim2.new(1, -24, 0, 44),
+			BackgroundTransparency = 1, ZIndex = 31}, self.modal)
+		self.muteButton = t.button(self.settings, "Sound: on", function()
+			if self.ctx.feedbackAdapter then self.ctx.feedbackAdapter:setMuted(not self.ctx.feedbackAdapter:isMuted()) end
+			self:updateSettings()
+		end, {Name = "Mute", Position = UDim2.fromOffset(0, 0), Size = UDim2.new(0.5, -4, 0, 44), ZIndex = 32})
+		self.motionButton = t.button(self.settings, "Motion: low", function()
+			if self.ctx.feedbackAdapter then self.ctx.feedbackAdapter:setReducedMotion(not self.ctx.feedbackAdapter:isReducedMotion()) end
+			self:updateSettings()
+		end, {Name = "Motion", Position = UDim2.new(0.5, 4, 0, 0), Size = UDim2.new(0.5, -4, 0, 44), ZIndex = 32})
+		self:updateSettings()
 	for _, tab in ipairs(tabs) do
 		local host = t.create("Frame", {Name = tab.id, Size = UDim2.fromScale(1, 1), Visible = tab.id == self.tab, BackgroundTransparency = 1, ZIndex = 32}, self.content)
 		self.hosts[tab.id] = host
@@ -46,7 +58,13 @@ function Shop.new(parent: Instance, ctx: any): any
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.B, Enum.KeyCode.ButtonY, Enum.KeyCode.Escape, Enum.KeyCode.ButtonB)
 	self:responsive(parent.AbsoluteSize)
-	return self
+		return self
+	end
+function Shop:updateSettings()
+	local adapter = self.ctx.feedbackAdapter
+	if not adapter then return end
+	self.muteButton.Text = if adapter:isMuted() then "Sound: muted" else "Sound: on"
+	self.motionButton.Text = if adapter:isReducedMotion() then "Motion: off" else "Motion: low"
 end
 function Shop:focusFirst()
 	if not self.isOpen then return end
