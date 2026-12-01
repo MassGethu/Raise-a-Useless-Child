@@ -24,7 +24,7 @@ local function hasConsistentPlayerIdentity(session: any): boolean
 		return false
 	end
 
-	return player.Parent ~= nil and isFiniteNumber(session.userId) and session.userId > 0
+	return player.Parent ~= nil and isFiniteNumber(session.userId)
 		and session.userId % 1 == 0 and session.userId == player.UserId
 end
 

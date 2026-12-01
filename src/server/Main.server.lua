@@ -23,6 +23,7 @@ local Integration = script.Parent.Integration
 local Config = require(Integration.Config)
 local Transport = require(Integration.Transport)
 local Lifecycle = require(Integration.Lifecycle)
+local MultiplayerBindings = require(Integration.MultiplayerBindings)
 
 local WorldService = require(script.Parent.WorldService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -81,7 +82,7 @@ transport:start()
 WorldService.init(deps)
 EconomyService.init(deps)
 NPCService.init(deps)
-MultiplayerService.init(deps)
+MultiplayerService.init(MultiplayerBindings.resolve(deps, RunService:IsStudio()))
 MultiplayerService.start()
 
 -- Listeners first, existing players second; Lifecycle deduplicates by player.

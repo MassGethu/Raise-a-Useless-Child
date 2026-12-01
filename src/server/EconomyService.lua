@@ -9,6 +9,7 @@ local Config = require(Economy.Config)
 local Catalog = require(Economy.Catalog)
 local Schema = require(Economy.Schema)
 local Store = require(Economy.Store)
+local SabotageTransaction = require(Economy.SabotageTransaction)
 
 local Service = {}
 
@@ -586,6 +587,33 @@ function Service.increaseBaseStat(session: any, statKey: string, delta: number):
 		markDirty(record)
 	end
 	return updated
+end
+
+-- Proposed additive API for Integration review (#10); no v1 remote/schema change.
+-- This is an atomic in-memory commit, not a cross-profile durable transaction.
+function Service.commitSabotage(attacker: any, target: any, plan: any): (boolean, string, number?)
+	local attackerRecord, code = getRecord(attacker, true)
+	if attackerRecord == nil or attackerRecord.session ~= attacker then
+		return false, code or "NOT_READY", nil
+	end
+	local targetRecord = getRecord(target, true)
+	if targetRecord == nil or targetRecord.session ~= target
+		or targetRecord == attackerRecord or target.userId == attacker.userId then
+		return false, "INVALID_TARGET", nil
+	end
+	if type(plan) ~= "table" then return false, "INVALID_REQUEST", nil end
+	local entry = Catalog.lookup(catalogView, plan.itemId)
+	if entry == nil or entry.kind ~= "sabotage" then return false, "UNKNOWN_ITEM", nil end
+	local ok, resultCode, value = SabotageTransaction.commit(
+		attackerRecord, targetRecord, plan, config, Catalog.isFreeSabotage(entry)
+	)
+	if ok then
+		-- publish() isolates callback errors. Neither callback can observe half
+		-- of the currency/charge/stat/receipt commit above.
+		publish(attacker)
+		publish(target)
+	end
+	return ok, resultCode, value
 end
 
 return Service
