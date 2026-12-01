@@ -20,7 +20,7 @@ return {
 	activityId = "aliens",
 	duration = DURATION,
 
-	create = function(ctx)
+	create = function(ctx: any)
 		local rightHand = ctx:body("RightHand") or ctx:body("Right Arm")
 		local leftHand = ctx:body("LeftHand") or ctx:body("Left Arm")
 		local restGrip = CFrame.new(0, 0.12, -0.72) * CFrame.Angles(math.rad(-16), 0, 0)
@@ -49,28 +49,17 @@ return {
 			Color3.fromRGB(106, 222, 226)
 		)
 		local eyepiece = ctx:part(
-			"TelescopeEyepiece",
-			Vector3.new(0.34, 0.34, 0.28),
-			Color3.fromRGB(34, 43, 58)
-		)
-
-		local tubeGrip
-		if rightHand then
-			-- The negative local Z axis points toward the child's face/front. A
-			-- slight negative X tilt tips the scope above the horizon.
-			tubeGrip = ctx:grip(
-				tube,
-				rightHand,
-				rightHand.CFrame:ToObjectSpace(safeInitial)
+				"TelescopeEyepiece",
+				Vector3.new(0.34, 0.34, 0.28),
+				Color3.fromRGB(34, 43, 58)
 			)
-		else
-			-- The normal R15 hand is expected, but leave the prop scope-owned if a
-			-- reduced rig omits it rather than indexing a missing body part.
-			ctx:place(tube, safeInitial)
-		end
 
-		-- These fixed segments follow the tube through its single attachment.
-		ctx:grip(frontCollar, tube, CFrame.new(0, 0, -0.72))
+			-- Anchor the tube at its bounded world CFrame so shoulder Motor6D settling
+			-- cannot pull the assembly past rotated plot edges.
+			ctx:place(tube, safeInitial)
+
+			-- These fixed segments follow the tube through its single attachment.
+			ctx:grip(frontCollar, tube, CFrame.new(0, 0, -0.72))
 		ctx:grip(lens, tube, CFrame.new(0, 0, -0.88))
 		ctx:grip(eyepiece, tube, CFrame.new(0, 0, 0.92))
 
@@ -117,18 +106,19 @@ return {
 			end
 
 			local head = ctx:body("Head")
-			if head and tubeGrip and rightHand then
-				local lift = smoothStep(elapsed/0.8)
-				local sweep = smoothStep((elapsed-1.45)/0.75)
-				local headDepth: number = head.Size.Z
-				local eye = head.CFrame * CFrame.new(0.32,0.14,-headDepth/2-0.12)
-				local aim = ctx.root.CFrame.Rotation * CFrame.Angles(0,math.rad(-26+52*sweep),0) * CFrame.Angles(math.rad(22),0,0)
-				local target = CFrame.new(eye.Position)*aim*CFrame.new(0,0,-1.06)
-				local world = rightHand.CFrame * CFrame.new(0,0,-0.6):Lerp(rightHand.CFrame:ToObjectSpace(target),lift)
-				local safe = ctx:bounded(world, ENVELOPE_RADIUS)
-				if safe then tubeGrip.C0 = rightHand.CFrame:ToObjectSpace(safe) end
-			end
-			ctx:pose("RightShoulder", rightPose)
+				if head then
+					local lift = smoothStep(elapsed/0.8)
+					local sweep = smoothStep((elapsed-1.45)/0.75)
+					local headDepth: number = head.Size.Z
+					local eye = head.CFrame * CFrame.new(0.32,0.14,-headDepth/2-0.12)
+					local aim = ctx.root.CFrame.Rotation * CFrame.Angles(0,math.rad(-26+52*sweep),0) * CFrame.Angles(math.rad(22),0,0)
+					local target = CFrame.new(eye.Position)*aim*CFrame.new(0,0,-1.06)
+					local origin = if rightHand then rightHand.CFrame * CFrame.new(0,0,-0.6) else safeInitial
+					local world = origin:Lerp(target, lift)
+					local safe = ctx:bounded(world, ENVELOPE_RADIUS)
+					if safe then ctx:place(tube, safe) end
+				end
+				ctx:pose("RightShoulder", rightPose)
 			ctx:pose("LeftShoulder", leftPose)
 			ctx:pose("Neck", headPose)
 			-- A slight wrist turn keeps the eyepiece presented to the face while
