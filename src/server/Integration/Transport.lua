@@ -529,20 +529,25 @@ function Transport:_getState(session: any): any
 
 	-- A player cannot own two live session identities. Drop stale tracking left
 	-- by an earlier join before installing the new state.
+	local priorRevision = 0
 	for key, other in pairs(self._states) do
 		local otherState: any = other
 		if key ~= sessionId and otherState.player == session.player then
+			if isFiniteNumber(otherState.revision) and otherState.revision > priorRevision then
+				priorRevision = otherState.revision
+			end
 			self._states[key] = nil
 		end
 	end
 
 	if state == nil then
 		local pre = self._preStates[session.player]
+		local preRevision = if pre ~= nil and isFiniteNumber(pre.revision) then pre.revision else 0
 		state = {
 			player = session.player,
 			userId = session.userId,
 			id = sessionId,
-			revision = if pre ~= nil then pre.revision else 0,
+			revision = math.max(priorRevision, preRevision),
 			tokens = self._config.rateLimitCapacity,
 			lastRefill = self._now(),
 			seen = {},

@@ -32,6 +32,26 @@ EXPECTED = {
 STATS = {"intelligence", "gaming", "fitness", "happiness", "chaos"}
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 ENTRY_RE = re.compile(r'\bentry\s*\(\s*"([^"]+)"\s*,\s*"(item|sabotage|defence)"')
+FULL_ENTRY_RE = re.compile(
+    r'\bentry\s*\(\s*"([^"]+)"\s*,\s*"(item|sabotage|defence)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*,\s*([0-9]+(?:\.[0-9]+)?)'
+)
+FROZEN_CONFIG_CONSTANTS = {
+    "STARTER_CASH": 100,
+    "STARTER_MENACE": 0,
+    "BASE_INCOME_CASH": 5,
+    "BASE_INCOME_INTERVAL": 5,
+    "ATTACK_RANGE": 12,
+    "ATTACKER_COOLDOWN": 15,
+    "VICTIM_COOLDOWN": 20,
+    "STARTER_PROTECTION": 30,
+    "MAX_DISRUPTION": 8,
+    "DISRUPTIVE_MENACE": 5,
+    "WEIGHT_DISRUPTION": 70,
+    "WEIGHT_MINOR": 25,
+    "WEIGHT_MAJOR": 5,
+    "ROLLING_CAP_HITS": 2,
+    "ROLLING_CAP_WINDOW": 120,
+}
 STRING_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"')
 TOP_KEY_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", re.MULTILINE)
 
@@ -166,6 +186,27 @@ def parse_catalog(path: Path, results: list[dict]) -> dict[str, list[str]]:
     for kind, expected in EXPECTED.items():
         if kind in found:
             compare_exact(results, f"catalog.{kind}", found[kind], expected, str(path))
+    full_entries: dict[str, tuple[str, str, str, float, float]] = {}
+    for match in FULL_ENTRY_RE.finditer(text):
+        item_id, kind, label, description, cash_str, menace_str = match.groups()
+        full_entries[item_id] = (kind, label, description, float(cash_str), float(menace_str))
+        if not label.strip() or not description.strip():
+            add(results, "catalog.fields", "FAIL", f"{item_id!r} has empty label or description", str(path))
+    missing_fields = [item_id for item_id in locations if item_id not in full_entries]
+    if missing_fields:
+        add(results, "catalog.fields", "FAIL", "entries missing required fields: " + ", ".join(missing_fields), str(path))
+    elif not any(r["check"] == "catalog.fields" and r["status"] == "FAIL" for r in results):
+        add(results, "catalog.fields", "PASS", f"all {len(full_entries)} entries have non-empty label/description and numeric costs", str(path))
+    textbook = full_entries.get("textbook")
+    if textbook is None or textbook[3] != 50 or textbook[4] != 0:
+        add(results, "catalog.frozen.textbook", "FAIL", "textbook must cost 50 Cash and 0 Menace", str(path))
+    else:
+        add(results, "catalog.frozen.textbook", "PASS", "textbook price preserved at 50 Cash, 0 Menace", str(path))
+    candy = full_entries.get("suspicious_candy")
+    if candy is None or candy[3] != 0 or candy[4] != 0:
+        add(results, "catalog.frozen.suspicious_candy", "FAIL", "suspicious_candy must cost 0 Cash and 0 Menace", str(path))
+    else:
+        add(results, "catalog.frozen.suspicious_candy", "PASS", "suspicious_candy price preserved at 0 Cash, 0 Menace", str(path))
     return found
 
 
@@ -245,8 +286,19 @@ def parse_config(path: Path, catalog: dict[str, list[str]], results: list[dict])
         add(results, "v1.no-production-force-outcome", "PASS", "no legacy force-outcome wiring", str(path))
     if re.search(r"if\s*\(Config\.test\s*(?:::|as)\s*any\)\.shortCompetitions\s+then", text) and "IsStudio()" not in text:
         add(results, "v1.studio-only-short-competition", "FAIL", "short competition override is not gated by RunService:IsStudio()", str(path))
+    elif "shortCompetitions" in text and "IsStudio()" not in text:
+        add(results, "v1.studio-only-short-competition", "FAIL", "shortCompetitions present without RunService:IsStudio() gate", str(path))
     else:
         add(results, "v1.studio-only-short-competition", "PASS", "short competition override is Studio-gated or absent", str(path))
+    bad_consts = []
+    for const_name, expected_val in FROZEN_CONFIG_CONSTANTS.items():
+        const_match = re.search(rf"\blocal\s+{const_name}\s*=\s*([0-9]+(?:\.[0-9]+)?)", text)
+        if not const_match or float(const_match.group(1)) != expected_val:
+            bad_consts.append(f"{const_name}!={expected_val}")
+    if bad_consts:
+        add(results, "config.frozen-tunables", "FAIL", "frozen constant mismatch: " + ", ".join(bad_consts), str(path))
+    else:
+        add(results, "config.frozen-tunables", "PASS", f"all {len(FROZEN_CONFIG_CONSTANTS)} frozen v1 constants verified", str(path))
     if re.search(r'Config\.persistence\s*=\s*\{[^}]*mode\s*=\s*"volatile"', text, re.S):
         add(results, "v1.persistence-mode", "FAIL", "legacy volatile-only persistence shape; reviewed A uses auto with designated-place durable opt-in", str(path))
     else:
@@ -309,6 +361,27 @@ def parse_npc_refs(root: Path, catalog: dict[str, list[str]], results: list[dict
         add(results, "npc.reactions", "SKIP", "snapshot has no NPC Reactions.lua", str(reactions))
 
 
+def parse_contracts_doc(root: Path, results: list[dict]) -> None:
+    contracts = root / "docs/CONTRACTS.md"
+    if not contracts.exists():
+        add(results, "contracts.doc", "FAIL", "docs/CONTRACTS.md is missing from snapshot", str(contracts))
+        return
+    text = contracts.read_text(encoding="utf-8")
+    patterns = [
+        ("item", r"Item IDs:\s*`([^`]+)`"),
+        ("sabotage", r"Sabotage IDs:\s*`([^`]+)`"),
+        ("defence", r"Defence IDs:\s*`([^`]+)`"),
+        ("competition", r"Competition IDs:\s*`([^`]+)`"),
+    ]
+    for kind, pattern in patterns:
+        match = re.search(pattern, text)
+        if not match:
+            add(results, f"contracts.{kind}", "FAIL", f"missing {kind} IDs line in docs/CONTRACTS.md", str(contracts))
+            continue
+        actual = [token.strip() for token in match.group(1).split(",") if token.strip()]
+        compare_exact(results, f"contracts.{kind}", actual, EXPECTED[kind], str(contracts))
+
+
 def run(root: Path) -> dict:
     results: list[dict] = []
     catalog_path = root / "src/shared/Catalog.lua"
@@ -319,6 +392,7 @@ def run(root: Path) -> dict:
         return {"root": str(root), "status": "FAIL", "results": results}
     catalog = parse_catalog(catalog_path, results)
     parse_config(config_path, catalog, results)
+    parse_contracts_doc(root, results)
     parse_cross_snapshot_lists(root, catalog, results)
     parse_npc_refs(root, catalog, results)
     failures = [result for result in results if result["status"] == "FAIL"]
@@ -327,7 +401,13 @@ def run(root: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path, help="snapshot root containing src/")
+    parser.add_argument(
+        "root",
+        nargs="?",
+        default=Path(__file__).resolve().parents[2],
+        type=Path,
+        help="snapshot root containing src/ (defaults to repository root)",
+    )
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
     report = run(args.root.resolve())

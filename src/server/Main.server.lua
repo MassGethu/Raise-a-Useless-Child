@@ -146,11 +146,18 @@ Lifecycle.init(deps)
 -- service starts. Requests before readiness still receive a zeroed Sync.
 transport:start()
 
-WorldService.init(deps)
-EconomyService.init(deps)
-NPCService.init(deps)
-MultiplayerService.init(deps)
-MultiplayerService.start()
+local function assertBootCall(serviceName, methodName, fn, ...)
+	local result, reason = fn(...)
+	if result == false then
+		error(("[Main] %s.%s returned false: %s"):format(serviceName, methodName, tostring(reason)), 0)
+	end
+end
+
+assertBootCall("WorldService", "init", WorldService.init, deps)
+assertBootCall("EconomyService", "init", EconomyService.init, deps)
+assertBootCall("NPCService", "init", NPCService.init, deps)
+assertBootCall("MultiplayerService", "init", MultiplayerService.init, deps)
+assertBootCall("MultiplayerService", "start", MultiplayerService.start)
 
 -- Listeners first, existing players second; Lifecycle deduplicates by player.
 Lifecycle.start()

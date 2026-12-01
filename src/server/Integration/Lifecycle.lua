@@ -28,6 +28,9 @@ local deps = nil
 -- records[player] = record; recordsById[session.id] = record
 local records = {}
 local recordsById = {}
+-- Tracks active yielding Economy.close calls per userId so a fast rejoin
+-- waits for the prior profile close to finish before opening a new session.
+local closingByUserId = {}
 
 local playerAddedConnection = nil
 local playerRemovingConnection = nil
@@ -103,13 +106,20 @@ local function placeCharacter(session, character)
 	-- CharacterAdded fires before the engine parents the character and applies
 	-- its default spawn position. Place the character after that, then
 	-- recheck the session and the current character after the yields.
-	spawnTask(function()
-		local waited = 0
-		while character.Parent == nil and waited < 5 do
-			waited += waitTick(0.05) or 0.05
-		end
-		waitTick()
-		local player = session.player
+		spawnTask(function()
+			local waited = 0
+			while character.Parent == nil and waited < 5 do
+				waited += waitTick(0.05) or 0.05
+				local currentPlayer = session.player
+				if not isCurrent(recordsById[session.id]) or session.ready ~= true then
+					return
+				end
+				if currentPlayer == nil or (currentPlayer.Character ~= nil and currentPlayer.Character ~= character) then
+					return
+				end
+			end
+			waitTick()
+			local player = session.player
 		if character.Parent == nil or player == nil or player.Character ~= character then
 			return
 		end
@@ -185,12 +195,30 @@ local function cleanup(record, reason)
 			callService(deps.world, "release", session)
 		end
 
-		if record.loaded then
-			record.loaded = false
-			-- close may yield (save); the per-user lock inside Economy serialises it.
-			callService(deps.economy, "close", session)
-		end
-	until not record.cleanupPending
+			if record.loaded then
+				record.loaded = false
+				-- close may yield (save); serialize per userId here in addition to
+				-- Economy's internal lock so fast rejoins never race an in-flight close.
+				local userId = session.userId
+				if userId ~= nil then
+					closingByUserId[userId] = (closingByUserId[userId] or 0) + 1
+				end
+				local called, closeOk, closeCode = callService(deps.economy, "close", session)
+				if userId ~= nil then
+					local remaining = (closingByUserId[userId] or 1) - 1
+					if remaining <= 0 then
+						closingByUserId[userId] = nil
+					else
+						closingByUserId[userId] = remaining
+					end
+				end
+				if called and closeOk == false then
+					warnFn(("[Lifecycle] economy.close returned false for user %s: %s"):format(
+						tostring(userId), tostring(closeCode)
+					))
+				end
+			end
+		until not record.cleanupPending
 
 	record.phase = "left"
 	record.cleanupRunning = false
@@ -235,6 +263,24 @@ local function runJoin(record)
 
 	if not isCurrent(record) then
 		return
+	end
+
+	local userId = session.userId
+	if userId ~= nil and closingByUserId[userId] ~= nil then
+		local maxWait = tonumber(deps and deps.shutdownTimeout) or 10
+		local waited = 0
+		while closingByUserId[userId] ~= nil and waited < maxWait do
+			waited += waitTick(0.05) or 0.05
+			if not isCurrent(record) then
+				cleanup(record, "aborted")
+				return
+			end
+		end
+		if closingByUserId[userId] ~= nil then
+			warnFn(("[Lifecycle] timed out waiting for prior close for user %s"):format(tostring(userId)))
+			failJoin(record, "Your previous session is still saving. Please rejoin.")
+			return
+		end
 	end
 
 	local loaded, loadOk, loadCode = callService(deps.economy, "load", session)
@@ -560,6 +606,7 @@ function Lifecycle._reset()
 	end
 	records = {}
 	recordsById = {}
+	closingByUserId = {}
 	deps = nil
 	started = false
 	joinCounter = 0
