@@ -43,6 +43,7 @@ Config.DEFAULTS = {
 	-- Effects
 	maxDisruption = 8, -- seconds, contract ceiling
 	reactionFlash = true,
+	majorBenefitDelta = 6, -- compatibility for old untiered +2/+6 benefit IDs
 	benefitHold = 3.5, -- seconds a backfire reaction stays visible
 
 	-- Stats
@@ -60,6 +61,10 @@ Config.DEFAULTS = {
 	publishOnActivityChange = true,
 }
 
+function Config.isFiniteNumber(n)
+	return type(n)=="number" and n==n and math.abs(n)<math.huge
+end
+
 function Config.resolve(overrides)
 	local cfg = {}
 	for key, value in Config.DEFAULTS do
@@ -68,12 +73,17 @@ function Config.resolve(overrides)
 
 	if type(overrides) == "table" then
 		for key, value in overrides do
-			if cfg[key] == nil or type(value) == type(cfg[key]) then
+			if cfg[key] ~= nil and type(value) == type(cfg[key]) and (type(value) ~= "number" or Config.isFiniteNumber(value)) then
 				cfg[key] = value
 			end
 		end
 	end
 
+	cfg.statMin=math.clamp(cfg.statMin,0,100)
+	cfg.statMax=math.clamp(cfg.statMax,cfg.statMin,100)
+	cfg.tickRate=math.clamp(cfg.tickRate,1,60)
+	cfg.maxDisruption=math.clamp(cfg.maxDisruption,0,8)
+	cfg.majorBenefitDelta=math.max(0.001,cfg.majorBenefitDelta)
 	return cfg
 end
 
@@ -82,7 +92,7 @@ function Config.sanitizeStats(source, cfg)
 	local stats = {}
 	for _, key in Config.STAT_KEYS do
 		local value = type(source) == "table" and source[key] or nil
-		if type(value) ~= "number" or value ~= value then
+		if not Config.isFiniteNumber(value) then
 			value = Config.BASE_STATS[key]
 		end
 		stats[key] = math.clamp(value, cfg.statMin, cfg.statMax)
