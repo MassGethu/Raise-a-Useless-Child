@@ -27,13 +27,20 @@ local plotsById: { [number]: Plot } = {}
 local ownersByPlotId: { [number]: Session } = {}
 local initialized = false
 
+local function getDirectBasePart(parent: Instance, name: string): BasePart
+	local child = parent:FindFirstChild(name)
+	assert(child and child:IsA("BasePart"), string.format("%s.%s must be a direct BasePart", parent:GetFullName(), name))
+	return child :: BasePart
+end
+
 local function setPlotSign(plot: Plot, status: string)
-	local sign = plot.model:FindFirstChild("PlotSign")
-	local labelGui = sign and sign:FindFirstChild("WorldLabel")
-	local label = labelGui and labelGui:FindFirstChild("Label")
-	if label and label:IsA("TextLabel") then
-		label.Text = string.format("HOME %02d\n%s", plot.id, status)
-	end
+	local sign = getDirectBasePart(plot.model, "PlotSign")
+	local labelGui = sign:FindFirstChild("WorldLabel")
+	assert(labelGui and labelGui:IsA("BillboardGui"), string.format("%s.PlotSign.WorldLabel is missing", plot.model.Name))
+	local label = labelGui:FindFirstChild("Label")
+	assert(label and label:IsA("TextLabel"), string.format("%s.PlotSign.WorldLabel.Label is missing", plot.model.Name))
+	local textLabel = label :: TextLabel
+	textLabel.Text = string.format("HOME %02d\n%s", plot.id, status)
 end
 
 local function isActivePlayerSession(session: Session): boolean
@@ -67,29 +74,24 @@ function WorldService.init(_deps: any)
 		local modelName = string.format("Plot%02d", id)
 		local model = plotsFolder:FindFirstChild(modelName)
 		assert(model and model:IsA("Model"), string.format("Missing plot model %s", modelName))
-		assert(model:GetAttribute("PlotId") == id, string.format("Invalid PlotId on %s", modelName))
-
-		local playerSpawn = model:FindFirstChild("PlayerSpawn")
-		local childSpawn = model:FindFirstChild("ChildSpawn")
-		local bounds = model:FindFirstChild("Bounds")
-		assert(playerSpawn and playerSpawn:IsA("BasePart"), string.format("%s.PlayerSpawn must be a BasePart", modelName))
-		assert(childSpawn and childSpawn:IsA("BasePart"), string.format("%s.ChildSpawn must be a BasePart", modelName))
-		assert(bounds and bounds:IsA("BasePart"), string.format("%s.Bounds must be a BasePart", modelName))
+		local plotModel = model :: Model
+		assert(plotModel:GetAttribute("PlotId") == id, string.format("Invalid PlotId on %s", modelName))
 
 		discovered[id] = {
 			id = id,
-			model = model,
-			playerSpawn = playerSpawn,
-			childSpawn = childSpawn,
-			bounds = bounds,
+			model = plotModel,
+			playerSpawn = getDirectBasePart(plotModel, "PlayerSpawn"),
+			childSpawn = getDirectBasePart(plotModel, "ChildSpawn"),
+			bounds = getDirectBasePart(plotModel, "Bounds"),
 		}
 	end
 
 	plotsById = discovered
 	ownersByPlotId = {}
 	for id = 1, PLOT_COUNT do
-		plotsById[id].model:SetAttribute("OwnerUserId", nil)
-		setPlotSign(plotsById[id], "AVAILABLE")
+		local plot = plotsById[id]
+		plot.model:SetAttribute("OwnerUserId", nil)
+		setPlotSign(plot, "AVAILABLE")
 	end
 	initialized = true
 end
@@ -126,11 +128,12 @@ function WorldService.release(session: Session)
 	-- Compare the session table itself, not just UserId: a stale leave callback
 	-- must not release a plot already reclaimed by a newer join session.
 	for id = 1, PLOT_COUNT do
-			if ownersByPlotId[id] == session then
-				ownersByPlotId[id] = nil
-				plotsById[id].model:SetAttribute("OwnerUserId", nil)
-				setPlotSign(plotsById[id], "AVAILABLE")
-			end
+		if ownersByPlotId[id] == session then
+			local plot = plotsById[id]
+			ownersByPlotId[id] = nil
+			plot.model:SetAttribute("OwnerUserId", nil)
+			setPlotSign(plot, "AVAILABLE")
+		end
 	end
 end
 
