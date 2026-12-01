@@ -1,176 +1,269 @@
 --!strict
--- Holds the latest server snapshot. Pure Lua: no Roblox services, so it can be
--- unit-tested with the Luau CLI.
---
--- Contract rules enforced here:
---  * revisions increase per client, and stale snapshots are ignored
---  * a pre-ready snapshot has ready=false, zero balances and empty maps
 
 local StateStore = {}
-StateStore.__index = StateStore
 
-export type Protection = { kind: string?, endsAt: number? }
-
-export type Competition = {
-	eventId: string?,
-	typeId: string?,
-	phase: string,
-	endsAt: number?,
-	winnerUserId: number?,
+local VALID_COMPETITION_PHASES = {
+	idle = true,
+	announced = true,
+	resolved = true,
 }
 
-export type State = {
-	revision: number,
-	ready: boolean,
-	plotId: number?,
-	cash: number,
-	menace: number,
-	ownedItems: { [string]: boolean },
-	sabotageCharges: { [string]: number },
-	activityId: string?,
-	activeItemId: string?,
-	protection: Protection?,
-	competition: Competition,
-}
+local function isFiniteNumber(value)
+	return type(value) == "number"
+		and value == value
+		and value ~= math.huge
+		and value ~= -math.huge
+end
 
-local function cleanBooleanMap(source: any): { [string]: boolean }
-	local result: { [string]: boolean } = {}
-	if type(source) ~= "table" then
-		return result
-	end
-	for key, value in source do
-		if type(key) == "string" and value == true then
-			result[key] = true
-		end
+local function isNonNegativeNumber(value)
+	return isFiniteNumber(value) and value >= 0
+end
+
+local function isNonNegativeInteger(value)
+	return isFiniteNumber(value) and value >= 0 and math.floor(value) == value
+end
+
+local function isPositiveInteger(value)
+	return isNonNegativeInteger(value) and value >= 1
+end
+
+local function isOptionalString(value)
+	return value == nil or type(value) == "string"
+end
+
+local function copyMap(map)
+	local result = {}
+	for key, value in pairs(map) do
+		result[key] = value
 	end
 	return result
 end
 
-local function cleanCountMap(source: any): { [string]: number }
-	local result: { [string]: number } = {}
-	if type(source) ~= "table" then
-		return result
+local function copyProtection(protection)
+	if protection == nil then
+		return nil
 	end
-	for key, value in source do
-		local count = tonumber(value)
-		if type(key) == "string" and count and count > 0 then
-			result[key] = math.floor(count)
-		end
-	end
-	return result
-end
 
-local function normalize(snapshot: any): State
-	local revision = tonumber(snapshot.revision) or 0
-	local state: State = {
-		revision = revision,
-		ready = snapshot.ready == true,
-		cash = math.max(0, math.floor(tonumber(snapshot.cash) or 0)),
-		menace = math.max(0, math.floor(tonumber(snapshot.menace) or 0)),
-		ownedItems = cleanBooleanMap(snapshot.ownedItems),
-		sabotageCharges = cleanCountMap(snapshot.sabotageCharges),
-		competition = { phase = "idle" },
+	return {
+		kind = protection.kind,
+		endsAt = protection.endsAt,
 	}
-	local plotId = tonumber(snapshot.plotId)
-	if plotId then
-		state.plotId = math.floor(plotId)
-	end
-	if type(snapshot.activityId) == "string" then
-		state.activityId = snapshot.activityId
-	end
-	if type(snapshot.activeItemId) == "string" then
-		state.activeItemId = snapshot.activeItemId
-	end
-	if type(snapshot.protection) == "table" then
-		local endsAt = tonumber(snapshot.protection.endsAt)
-		if endsAt then
-			state.protection = {
-				kind = type(snapshot.protection.kind) == "string" and snapshot.protection.kind or nil,
-				endsAt = endsAt,
-			}
-		end
-	end
-	if type(snapshot.competition) == "table" then
-		local phase = snapshot.competition.phase
-		if phase == "idle" or phase == "announced" or phase == "resolved" then
-			state.competition = {
-				phase = phase,
-				eventId = type(snapshot.competition.eventId) == "string" and snapshot.competition.eventId or nil,
-				typeId = type(snapshot.competition.typeId) == "string" and snapshot.competition.typeId or nil,
-				endsAt = tonumber(snapshot.competition.endsAt),
-				winnerUserId = tonumber(snapshot.competition.winnerUserId),
-			}
-		end
-	end
-	return state
 end
 
-function StateStore.new(): any
-	local self = setmetatable({}, StateStore)
-	self.revision = -1
-	self.state = normalize({ revision = -1 })
-	self.listeners = {}
-	return self
+local function copyCompetition(competition)
+	local result = {
+		phase = competition.phase,
+	}
+
+	if competition.eventId ~= nil then
+		result.eventId = competition.eventId
+	end
+	if competition.typeId ~= nil then
+		result.typeId = competition.typeId
+	end
+	if competition.endsAt ~= nil then
+		result.endsAt = competition.endsAt
+	end
+	if competition.winnerUserId ~= nil then
+		result.winnerUserId = competition.winnerUserId
+	end
+
+	return result
 end
 
--- Returns true when the snapshot was accepted.
-function StateStore:apply(snapshot: any): boolean
-	if type(snapshot) ~= "table" then
+local function copySnapshot(snapshot)
+	local result = {
+		revision = snapshot.revision,
+		ready = snapshot.ready,
+		cash = snapshot.cash,
+		menace = snapshot.menace,
+		ownedItems = copyMap(snapshot.ownedItems),
+		sabotageCharges = copyMap(snapshot.sabotageCharges),
+		competition = copyCompetition(snapshot.competition),
+	}
+
+	if snapshot.plotId ~= nil then
+		result.plotId = snapshot.plotId
+	end
+	if snapshot.activityId ~= nil then
+		result.activityId = snapshot.activityId
+	end
+	if snapshot.activeItemId ~= nil then
+		result.activeItemId = snapshot.activeItemId
+	end
+	if snapshot.protection ~= nil then
+		result.protection = copyProtection(snapshot.protection)
+	end
+
+	return result
+end
+
+local function isValidMap(map, valueValidator)
+	if type(map) ~= "table" then
 		return false
 	end
-	local revision = tonumber(snapshot.revision)
-	if not revision or revision <= self.revision then
-		return false
-	end
-	self.revision = revision
-	self.state = normalize(snapshot)
-	for _, listener in table.clone(self.listeners) do
-		local ok, err = pcall(listener, self.state)
-		if not ok then
-			warn("[UI] state listener failed: " .. tostring(err))
+
+	for key, value in pairs(map) do
+		if type(key) ~= "string" or not valueValidator(value) then
+			return false
 		end
 	end
+
 	return true
 end
 
-function StateStore:get(): State
-	return self.state
-end
-
-function StateStore:isReady(): boolean
-	return self.state.ready == true
-end
-
-function StateStore:subscribe(listener: (State) -> ()): () -> ()
-	table.insert(self.listeners, listener)
-	return function()
-		local index = table.find(self.listeners, listener)
-		if index then
-			table.remove(self.listeners, index)
-		end
-	end
-end
-
-function StateStore:protectionRemaining(now: number): number
-	local protection = self.state.protection
-	if not protection or not protection.endsAt then
-		return 0
-	end
-	return math.max(0, protection.endsAt - now)
-end
-
-function StateStore:charges(itemId: string?): number
-	if type(itemId) ~= "string" then
-		return 0
-	end
-	return self.state.sabotageCharges[itemId] or 0
-end
-
-function StateStore:owns(itemId: string?): boolean
-	if type(itemId) ~= "string" then
+local function isValidCompetition(competition)
+	if type(competition) ~= "table" then
 		return false
 	end
-	return self.state.ownedItems[itemId] == true
+	if type(competition.phase) ~= "string" or not VALID_COMPETITION_PHASES[competition.phase] then
+		return false
+	end
+	if competition.eventId ~= nil and type(competition.eventId) ~= "string" then
+		return false
+	end
+	if competition.typeId ~= nil and type(competition.typeId) ~= "string" then
+		return false
+	end
+	if competition.endsAt ~= nil and not isFiniteNumber(competition.endsAt) then
+		return false
+	end
+	if competition.winnerUserId ~= nil and (not isFiniteNumber(competition.winnerUserId)
+		or competition.winnerUserId == 0 or math.floor(competition.winnerUserId) ~= competition.winnerUserId) then
+		return false
+	end
+
+	return true
+end
+
+local function isValidProtection(protection)
+	if protection == nil then
+		return true
+	end
+	if type(protection) ~= "table" then
+		return false
+	end
+	if type(protection.kind) ~= "string" then
+		return false
+	end
+	if not isFiniteNumber(protection.endsAt) then
+		return false
+	end
+
+	return true
+end
+
+local function isValidSnapshot(snapshot)
+	if type(snapshot) ~= "table" then
+		return false
+	end
+	if not isNonNegativeInteger(snapshot.revision) then
+		return false
+	end
+	if type(snapshot.ready) ~= "boolean" then
+		return false
+	end
+	if snapshot.plotId ~= nil and (not isPositiveInteger(snapshot.plotId) or snapshot.plotId > 6) then
+		return false
+	end
+	if not isNonNegativeNumber(snapshot.cash) or not isNonNegativeNumber(snapshot.menace) then
+		return false
+	end
+	if not isValidMap(snapshot.ownedItems, function(value)
+		return value == true
+	end) then
+		return false
+	end
+	if not isValidMap(snapshot.sabotageCharges, isNonNegativeInteger) then
+		return false
+	end
+	if not isOptionalString(snapshot.activityId) or not isOptionalString(snapshot.activeItemId) then
+		return false
+	end
+	if not isValidProtection(snapshot.protection) then
+		return false
+	end
+	if not isValidCompetition(snapshot.competition) then
+		return false
+	end
+
+	return true
+end
+
+local function initialSnapshot()
+	return {
+		revision = -1,
+		ready = false,
+		cash = 0,
+		menace = 0,
+		ownedItems = {},
+		sabotageCharges = {},
+		competition = {
+			phase = "idle",
+		},
+	}
+end
+
+function StateStore.new()
+	local self = {
+		state = initialSnapshot(),
+		subscribers = {},
+		destroyed = false,
+	}
+
+	function self:get()
+		return copySnapshot(self.state)
+	end
+
+	function self:apply(snapshot)
+		if self.destroyed or not isValidSnapshot(snapshot) or snapshot.revision <= self.state.revision then
+			return false
+		end
+
+		local nextState = copySnapshot(snapshot)
+		self.state = nextState
+
+		local subscribers = copyMap(self.subscribers)
+		for _, subscription in ipairs(subscribers) do
+			if subscription.active then
+				pcall(subscription.callback, copySnapshot(nextState))
+			end
+		end
+
+		return true
+	end
+
+	function self:subscribe(callback)
+		if self.destroyed or type(callback) ~= "function" then
+			return function() end
+		end
+
+		local subscription = {
+			callback = callback,
+			active = true,
+		}
+		table.insert(self.subscribers, subscription)
+
+		return function()
+			if subscription.active then
+				subscription.active = false
+			end
+		end
+	end
+
+	function self:destroy()
+		if self.destroyed then
+			return
+		end
+
+		self.destroyed = true
+		for _, subscription in ipairs(self.subscribers) do
+			subscription.active = false
+		end
+		table.clear(self.subscribers)
+	end
+
+	return self
 end
 
 return StateStore

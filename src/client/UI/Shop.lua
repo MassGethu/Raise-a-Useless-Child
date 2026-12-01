@@ -1,471 +1,97 @@
 --!strict
--- Item, sabotage-charge and defence shop. The client only requests a purchase;
--- prices and balances are rendered from Catalog and the server snapshot.
-
-local Util = require(script.Parent.Util)
-local Theme = require(script.Parent.Theme)
-local Format = require(script.Parent.Format)
-
 local Shop = {}
 Shop.__index = Shop
-
-local TABS = {
-	{ kind = "item", label = "Items" },
-	{ kind = "sabotage", label = "Sabotage" },
-	{ kind = "defence", label = "Defence" },
-}
-
-local ACTION_FOR_KIND = {
-	item = "BuyItem",
-	sabotage = "BuyCharge",
-	defence = "BuyDefence",
-}
-
-function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> ()): any
-	local self = setmetatable({}, Shop)
-	self.store = store
-	self.net = net
-	self.onResult = onResult
-	self.catalog = nil
-	self.tab = "item"
-	self.cards = {}
-	self.tabButtons = {}
-	self.isOpen = false
-
-	self.root = Util.create("Frame", {
-		Name = "ShopLayer",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Visible = false,
-		Parent = parent,
-	})
-	self.scrim = Util.create("TextButton", {
-		Name = "Scrim",
-		BackgroundColor3 = Theme.Colors.bg,
-		BackgroundTransparency = 0.4,
-		BorderSizePixel = 0,
-		Text = "",
-		AutoButtonColor = false,
-		Size = UDim2.fromScale(1, 1),
-		Parent = self.root,
-	})
-	self.scrim.Activated:Connect(function()
-		self:close()
-	end)
-
-	self.panel = Util.panel({
-		Name = "Panel",
-		Size = UDim2.fromOffset(960, 620),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 0),
-		BackgroundColor3 = Theme.Colors.panel,
-		Parent = self.root,
-	})
-	self.panelScale = Util.create("UIScale", { Scale = 1, Parent = self.panel })
-
-	Util.label({
-		Text = "SHOP",
-		Font = Theme.Fonts.title,
-		TextSize = Theme.Text.title,
-		Position = UDim2.fromOffset(28, 18),
-		Size = UDim2.fromOffset(300, 38),
-		Parent = self.panel,
-	})
-	Util.label({
-		Text = "Spend Cash on your child. Spend Menace on your neighbours.",
-		Font = Theme.Fonts.plain,
-		TextSize = Theme.Text.small,
-		TextColor3 = Theme.Colors.dim,
-		Position = UDim2.fromOffset(28, 54),
-		Size = UDim2.fromOffset(520, 20),
-		Parent = self.panel,
-	})
-
-	self.cashLabel = Util.label({
-		Text = "0 Cash",
-		Font = Theme.Fonts.header,
-		TextSize = Theme.Text.header,
-		TextColor3 = Theme.Colors.cash,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromOffset(600, 20),
-		Size = UDim2.fromOffset(240, 30),
-		Parent = self.panel,
-	})
-	self.menaceLabel = Util.label({
-		Text = "0 Menace",
-		Font = Theme.Fonts.header,
-		TextSize = Theme.Text.header,
-		TextColor3 = Theme.Colors.menace,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromOffset(600, 52),
-		Size = UDim2.fromOffset(240, 24),
-		Parent = self.panel,
-	})
-
-	local close = Util.button({
-		Text = "X",
-		Size = UDim2.fromOffset(64, 64),
-		Position = UDim2.new(1, -88, 0, 18),
-		Font = Theme.Fonts.title,
-		TextSize = Theme.Text.header,
-		BackgroundColor3 = Theme.Colors.raised,
-		Parent = self.panel,
-	})
-	close.Activated:Connect(function()
-		self:close()
-	end)
-
-	local tabsFrame = Util.create("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(28, 88),
-		Size = UDim2.fromOffset(600, 60),
-		Parent = self.panel,
-	})
-	Util.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = tabsFrame,
-	})
-	for index, tab in TABS do
-		local button = Util.button({
-			Text = tab.label,
-			Size = UDim2.fromOffset(160, 60),
-			LayoutOrder = index,
-			TextSize = Theme.Text.body,
-			BackgroundColor3 = Theme.Colors.raised,
-			Parent = tabsFrame,
-		})
-		button.Activated:Connect(function()
-			self:setTab(tab.kind)
-		end)
-		self.tabButtons[tab.kind] = button
+local tabs = {{id = "parenting", label = "Parenting"}, {id = "sabotage", label = "Mischief"}, {id = "defence", label = "Defence"}}
+local actionName = "RaiseAUselessChild.Shop"
+local function visibleButton(button: Instance?, root: Instance): boolean
+	if not button or not button:IsA("GuiButton") or not button.Active or not button.Selectable or not button:IsDescendantOf(root) then return false end
+	local parent: Instance? = button
+	while parent and parent ~= root do
+		if parent:IsA("GuiObject") and not parent.Visible then return false end
+		parent = parent.Parent
 	end
-
-	self.scroll = Util.create("ScrollingFrame", {
-		Name = "Grid",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(28, 164),
-		Size = UDim2.new(1, -56, 1, -236),
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = Theme.Colors.stroke,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		Parent = self.panel,
-	})
-	Util.create("UIGridLayout", {
-		CellSize = UDim2.fromOffset(288, 190),
-		CellPadding = UDim2.fromOffset(12, 12),
-		FillDirection = Enum.FillDirection.Horizontal,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = self.scroll,
-	})
-
-	self.footer = Util.label({
-		Text = "",
-		Font = Theme.Fonts.body,
-		TextSize = Theme.Text.small,
-		TextColor3 = Theme.Colors.dim,
-		Position = UDim2.new(0, 28, 1, -60),
-		Size = UDim2.new(1, -56, 0, 24),
-		Parent = self.panel,
-	})
-	self.sourceNote = Util.label({
-		Text = "",
-		Font = Theme.Fonts.plain,
-		TextSize = Theme.Text.small,
-		TextColor3 = Theme.Colors.faint,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(0, 28, 1, -34),
-		Size = UDim2.new(1, -56, 0, 20),
-		Parent = self.panel,
-	})
-
-	self.storeSubscription = store:subscribe(function()
-		self:refresh()
-	end)
-	self:renderPlaceholder("Waiting for the catalog from the server...")
+	return true
+end
+function Shop.new(parent: Instance, ctx: any): any
+	local self: any = setmetatable({ctx = ctx, panels = {}, buttons = {}, hosts = {}, tab = "parenting", isOpen = false}, Shop)
+	self.cas = game:GetService("ContextActionService"); self.gui = game:GetService("GuiService")
+	self.input = game:GetService("UserInputService")
+	local t = ctx.theme
+	self.root = t.create("Frame", {Name = "Shop", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20}, parent)
+	self.openButton = t.button(self.root, "Shop [B]", function() self:open() end, {Name = "OpenShop", AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(100, 44), ZIndex = 20})
+	t.corner(self.openButton, 8)
+	self.modal = t.create("Frame", {Name = "Modal", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Visible = false, ClipsDescendants = true, BackgroundColor3 = t.palette.background, ZIndex = 30}, self.root)
+	t.corner(self.modal, 12)
+	self.title = t.label(self.modal, "Raise. Meddle. Defend.", {Name = "Status", Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -80, 0, 52), TextSize = 16, TextWrapped = true, ZIndex = 31})
+	self.closeButton = t.button(self.modal, "Close", function() self:close() end, {Name = "Close", AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(56, 44), ZIndex = 31})
+	for index, tab in ipairs(tabs) do
+		self.buttons[tab.id] = t.button(self.modal, tab.label, function() self:open(tab.id) end, {
+			Name = tab.id .. "Tab", Position = UDim2.new((index - 1) / 3, 12, 0, 68), Size = UDim2.new(1 / 3, -16, 0, 44), ZIndex = 31})
+	end
+	self.content = t.create("Frame", {Name = "Content", Position = UDim2.fromOffset(12, 120), Size = UDim2.new(1, -24, 1, -132),
+		BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 31}, self.modal)
+	for _, tab in ipairs(tabs) do
+		local host = t.create("Frame", {Name = tab.id, Size = UDim2.fromScale(1, 1), Visible = tab.id == self.tab, BackgroundTransparency = 1, ZIndex = 32}, self.content)
+		self.hosts[tab.id] = host
+		self.panels[tab.id] = ctx.panels[tab.id].new(host, ctx)
+	end
+	self.cas:BindAction(actionName, function(_, state, input)
+		if state ~= Enum.UserInputState.Begin or self.input:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+		if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.ButtonY then self:toggle()
+		elseif self.isOpen then self:close() end
+		return Enum.ContextActionResult.Pass
+	end, false, Enum.KeyCode.B, Enum.KeyCode.ButtonY, Enum.KeyCode.Escape, Enum.KeyCode.ButtonB)
+	self:responsive(parent.AbsoluteSize)
 	return self
 end
-
-function Shop:setPortrait(portrait: boolean)
-	if portrait then
-		-- Keep the modal inside the scaled canvas and leave a usable touch margin.
-		self.panel.Size = UDim2.fromOffset(1160, 660)
-		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-		self.scroll.Position = UDim2.fromOffset(28, 164)
-		self.scroll.Size = UDim2.new(1, -56, 1, -236)
-	else
-		self.panel.Size = UDim2.fromOffset(960, 620)
-		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-		self.scroll.Position = UDim2.fromOffset(28, 164)
-		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+function Shop:focusFirst()
+	if not self.isOpen then return end
+	for _, object in ipairs(self.hosts[self.tab]:GetDescendants()) do
+		if visibleButton(object, self.hosts[self.tab]) then self.gui.SelectedObject = object; return end
 	end
+	self.gui.SelectedObject = self.buttons[self.tab]
 end
-
-function Shop:setCatalog(catalog: any)
-	self.catalog = catalog
-	self:setTab(self.tab)
-	if catalog.source == "integration" then
-		self.sourceNote.Text = "Live catalog"
-	elseif catalog.source == "fixture" then
-		self.sourceNote.Text = "Fixture data. No server connected."
-	else
-		self.sourceNote.Text = "Catalog not published yet. Prices are unavailable."
-	end
-	self:refresh()
+function Shop:update(snapshot: any, pending: any)
+	for _, panel in pairs(self.panels) do panel:update(snapshot, pending) end
+	-- Preserve navigation rather than snapping to the first item on every income tick.
+	if self.isOpen and not visibleButton(self.gui.SelectedObject, self.modal) then self:focusFirst() end
 end
-
-function Shop:setTab(kind: string)
-	self.tab = kind
-	for tabKind, button in self.tabButtons do
-		button.BackgroundColor3 = tabKind == kind and Theme.Colors.accent or Theme.Colors.raised
-		button.TextColor3 = tabKind == kind and Theme.Colors.bg or Theme.Colors.text
-	end
-	self:rebuild()
+function Shop:setTargets(rows: any) self.panels.sabotage:setTargets(rows) end
+function Shop:tick(now: number) self.panels.defence:tick(now) end
+function Shop:responsive(viewport: Vector2)
+	self.modal.Size = self.ctx.theme.modalSizing(viewport)
 end
-
-function Shop:renderPlaceholder(text: string)
-	Util.clear(self.scroll)
-	Util.label({
-		Text = text,
-		Font = Theme.Fonts.body,
-		TextSize = Theme.Text.body,
-		TextColor3 = Theme.Colors.dim,
-		TextWrapped = true,
-		Size = UDim2.fromOffset(600, 60),
-		Parent = self.scroll,
-	})
+function Shop:setFeedback(text: string, tone: string?)
+	self.title.Text = text
+	self.title.TextColor3 = if tone == "error" or tone == "danger" then self.ctx.theme.palette.danger else self.ctx.theme.palette.text
 end
-
-function Shop:rebuild()
-	self.cards = {}
-	if not self.catalog then
-		self:renderPlaceholder("Waiting for the catalog from the server...")
-		return
+function Shop:open(tab: string?)
+	if tab and self.hosts[tab] then self.tab = tab end
+	if not self.isOpen then self.previousSelection = self.gui.SelectedObject end
+	self.isOpen = true; self.modal.Visible = true; self.openButton.Visible = false
+	for id, host in pairs(self.hosts) do
+		host.Visible = id == self.tab
+		self.buttons[id].BackgroundColor3 = if id == self.tab then self.ctx.theme.palette.accent else self.ctx.theme.palette.muted
 	end
-	Util.clear(self.scroll)
-	local entries = self.catalog.groups[self.tab] or {}
-	for index, entry in entries do
-		local card = Util.panel({
-			Size = UDim2.fromOffset(288, 190),
-			LayoutOrder = index,
-			BackgroundColor3 = Theme.Colors.raised,
-			Parent = self.scroll,
-		})
-		Util.label({
-			Text = entry.label,
-			Font = Theme.Fonts.header,
-			TextSize = Theme.Text.header,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.fromOffset(14, 10),
-			Size = UDim2.fromOffset(260, 28),
-			Parent = card,
-		})
-		Util.label({
-			Text = entry.description ~= "" and entry.description or "Effect set by the server.",
-			Font = Theme.Fonts.plain,
-			TextSize = Theme.Text.small,
-			TextColor3 = Theme.Colors.dim,
-			TextWrapped = true,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Position = UDim2.fromOffset(14, 40),
-			Size = UDim2.fromOffset(260, 52),
-			Parent = card,
-		})
-			local status = Util.label({
-				Text = "",
-				Font = Theme.Fonts.body,
-				TextSize = Theme.Text.small,
-				TextColor3 = Theme.Colors.dim,
-				Position = UDim2.fromOffset(14, 94),
-				Size = UDim2.fromOffset(260, 20),
-				Parent = card,
-			})
-			local firstBadge = Util.label({
-				Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
-				Font = Theme.Fonts.header,
-				TextSize = 11,
-				TextColor3 = Theme.Colors.cash,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				Position = UDim2.fromOffset(140, 10),
-				Size = UDim2.fromOffset(134, 18),
-				Parent = card,
-			})
-			local button = Util.button({
-			Text = "Buy",
-			Size = UDim2.fromOffset(260, 56),
-			Position = UDim2.fromOffset(14, 120),
-			TextSize = Theme.Text.body,
-			BackgroundColor3 = Theme.Colors.accent,
-			TextColor3 = Theme.Colors.bg,
-			Parent = card,
-		})
-			local record = {
-				entry = entry,
-				button = button,
-				status = status,
-				firstBadge = firstBadge,
-			}
-		button.Activated:Connect(function()
-			self:buy(record)
-		end)
-		self.cards[entry.id] = record
-	end
-	self:refresh()
+	if self.ctx.onShopVisibility then self.ctx.onShopVisibility(true) end
+	self:focusFirst()
 end
-
-function Shop:isAffordable(entry: any, state: any): (boolean, string)
-	local cash = state.cash or 0
-	local menace = state.menace or 0
-	local costCash = tonumber(entry.costCash)
-	local costMenace = tonumber(entry.costMenace)
-	if costCash == nil and costMenace == nil then
-		return false, "Price pending"
-	end
-	if costCash and cash < costCash then
-		return false, Format.number(costCash - cash) .. " Cash short"
-	end
-	if costMenace and menace < costMenace then
-		return false, Format.number(costMenace - menace) .. " Menace short"
-	end
-	return true, ""
-end
-
-function Shop:refresh()
-	local state = self.store:get()
-	self.cashLabel.Text = Format.number(state.cash) .. " Cash"
-	self.menaceLabel.Text = Format.number(state.menace) .. " Menace"
-	for id, record in self.cards do
-		local entry = record.entry
-		local button = record.button
-		local status = record.status
-		local pending = self.net:isPending(ACTION_FOR_KIND[entry.kind] or "", { itemId = id })
-		local enabled = state.ready == true and not pending
-		local buttonText = "Buy"
-		local statusText = Format.cost(entry)
-			local statusColor = Theme.Colors.dim
-			local buttonColor = Theme.Colors.accent
-			local buttonTextColor = Theme.Colors.bg
-			local cardStroke = button.Parent:FindFirstChildOfClass("UIStroke")
-
-		if not state.ready then
-			statusText = "Connecting..."
-			enabled = false
-		elseif entry.kind == "item" and self.store:owns(id) then
-			statusText = "Owned. Active item."
-			statusColor = Theme.Colors.cash
-			buttonText = "Owned"
-			enabled = false
-			buttonColor = Theme.Colors.raised
-			buttonTextColor = Theme.Colors.dim
-		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
-			statusText = "Starter trick. Always free."
-			statusColor = Theme.Colors.warn
-				buttonText = "No purchase needed"
-				 enabled = false
-				buttonColor = Theme.Colors.raised
-				buttonTextColor = Theme.Colors.dim
-			else
-			local charges = self.store:charges(id)
-			if entry.kind == "sabotage" then
-				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
-			end
-			local affordable, shortfall = self:isAffordable(entry, state)
-				if not affordable then
-					enabled = false
-					statusText = shortfall
-					statusColor = Theme.Colors.warn
-					buttonText = "Need more"
-					buttonColor = Theme.Colors.raised
-					buttonTextColor = Theme.Colors.dim
-				elseif entry.id == "textbook" then
-					statusText = Format.cost(entry) .. "  ·  Best first buy"
-					buttonText = "BUY FIRST ITEM"
-				end
-		end
-		if pending then
-			buttonText = "Sending..."
-			enabled = false
-		end
-		button.Text = buttonText
-		button.Active = enabled
-		button.AutoButtonColor = false
-		button.BackgroundColor3 = buttonColor
-		button.TextColor3 = buttonTextColor
-		button.BackgroundTransparency = enabled and 0 or 0.25
-			status.Text = statusText
-			status.TextColor3 = statusColor
-			local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
-			if record.firstBadge then
-				record.firstBadge.Visible = firstPurchase
-			end
-			if cardStroke then
-				cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
-				cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
-			end
-		end
-end
-
-function Shop:buy(record: any)
-	local entry = record.entry
-	local action = ACTION_FOR_KIND[entry.kind]
-	if not action then
-		return
-	end
-	if not self.store:isReady() then
-		self:showResult(false, "NOT_READY", action)
-		return
-	end
-	self.net:request(action, { itemId = entry.id }, function(ok, code)
-		self:showResult(ok, code, action)
-		self:refresh()
-	end)
-	self:refresh()
-end
-
-function Shop:showResult(ok: boolean, code: string?, action: string)
-	local message, tone = Format.codeMessage(ok and "OK" or code, action)
-	self.footer.Text = message
-	self.footer.TextColor3 = tone == "good" and Theme.Colors.good or Theme.Colors.danger
-	if self.onResult then
-		self.onResult(message, tone)
-	end
-end
-
-function Shop:open()
-	if self.isOpen then
-		return
-	end
-	self.isOpen = true
-	self.root.Visible = true
-	self.panelScale.Scale = 0.94
-	Util.tween(self.panelScale, 0.18, { Scale = 1 })
-	self:refresh()
-end
-
 function Shop:close()
-	if not self.isOpen then
-		return
-	end
-	self.isOpen = false
-	Util.tween(self.panelScale, 0.14, { Scale = 0.94 })
-	task.delay(0.15, function()
-		if not self.isOpen then
-			self.root.Visible = false
-		end
-	end)
+	if not self.isOpen then return end
+	self.isOpen = false; self.modal.Visible = false; self.openButton.Visible = true
+	local previous = self.previousSelection
+	self.gui.SelectedObject = if previous and previous:IsDescendantOf(game) then previous else nil
+	self.previousSelection = nil
+	if self.ctx.onShopVisibility then self.ctx.onShopVisibility(false) end
 end
-
-function Shop:toggle()
-	if self.isOpen then
-		self:close()
-	else
-		self:open()
-	end
+function Shop:toggle() if self.isOpen then self:close() else self:open() end end
+function Shop:destroy()
+	self:close(); self.cas:UnbindAction(actionName)
+	for _, panel in pairs(self.panels) do panel:destroy() end
+	self.root:Destroy()
 end
-
 return Shop
