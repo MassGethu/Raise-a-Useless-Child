@@ -83,17 +83,6 @@ local function integerFrom(
 	return math.floor(numberFrom(economy, root, key, default, minimum, maximum) + 0.5)
 end
 
-local function stringFrom(economy: any, root: any, key: string, default: string): string
-	local value = economy[key]
-	if type(value) ~= "string" or value == "" then
-		value = root[key]
-	end
-	if type(value) ~= "string" or value == "" then
-		return default
-	end
-	return value
-end
-
 local function copyStats(source: any): { [string]: number }
 	local stats = {}
 	for key, _default in pairs(DEFAULT_STATS) do
@@ -124,7 +113,7 @@ function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): Re
 	if type(requested) ~= "string" then
 		requested = root.persistenceMode
 	end
-	if persistence.durable == true or economy.durable == true then
+	if requested ~= "volatile" and (persistence.durable == true or economy.durable == true or root.durable == true) then
 		requested = "durable"
 	end
 
@@ -138,7 +127,7 @@ function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): Re
 	local mode
 	local reason
 	if isStudio then
-		local designated = testPlaceId > 0 and currentPlaceId == testPlaceId and test.allowDurableSaves == true
+		local designated = testPlaceId > 0 and testPlaceId == math.floor(testPlaceId) and currentPlaceId == testPlaceId and test.allowDurableSaves == true
 		if requested == "durable" and designated then
 			mode = "durable"
 			reason = "designated Studio test place"
@@ -156,7 +145,9 @@ function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): Re
 		end
 	end
 
+	local maxStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12)
 	local starterStats = copyStats(economy.starterBaseStats or root.starterBaseStats)
+	for key, value in pairs(starterStats) do starterStats[key] = math.min(value, maxStat) end
 	local baseIncomeInterval = numberFrom(economy, root, "baseIncomeInterval", 5, 0.25, 3600)
 	local autosaveInterval = numberFrom(economy, root, "autosaveInterval", 30, 1, 3600)
 	local leaseSeconds = numberFrom(economy, root, "leaseSeconds", 300, 10, 86400)
@@ -174,10 +165,10 @@ function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): Re
 		maxCash = numberFrom(economy, root, "maxCash", 1e12, 1, 1e15),
 		maxMenace = numberFrom(economy, root, "maxMenace", 1e9, 1, 1e15),
 		maxCharges = integerFrom(economy, root, "maxCharges", 99, 1, 1e6),
-		maxBaseStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12),
+		maxBaseStat = maxStat,
 		maxGrantIds = integerFrom(economy, root, "maxGrantIds", 2048, 1, 1e6),
 		loadLockTimeout = numberFrom(economy, root, "loadLockTimeout", 15, 1, 120),
-		storeName = stringFrom(economy, root, "storeName", "RaiseAUselessChild_v1"),
+		storeName = "RaiseAUselessChild_v1", -- frozen v1 namespace
 		persistenceMode = mode,
 		persistenceReason = reason,
 		leaseWaitSeconds = numberFrom(economy, root, "leaseWaitSeconds", 6, 0, 30),

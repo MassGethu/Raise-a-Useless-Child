@@ -25,6 +25,10 @@ type Record = {
 	profile: Schema.Profile,
 	writeBlocked: boolean,
 	dirty: boolean,
+	revision: number,
+	saving: boolean,
+	renewAt: number,
+	closeCode: string?,
 	closing: boolean,
 }
 
@@ -47,6 +51,17 @@ local locks: { [number]: any } = {}
 local grantLedgers: { [number]: Ledger } = {}
 local initialized = false
 local running = false
+local runGeneration = 0
+local autosaves = 0
+local rotation = 0
+local closeBudget = 10
+local catalogReady = false
+-- The v1 sanitizer removes unknown IDs. Never claim a durable profile with a
+-- partial catalog: a missing ModuleScript entry must not erase an unlock.
+local PERSISTED_IDS = {
+	item = {"textbook", "smartphone", "computer", "toy_car", "cooking_equipment", "microphone", "piggy_bank", "art_kit", "dumbbells", "telescope"},
+	sabotage = {"gaming_console", "drum_kit", "fake_homework", "toy_monkey"},
+}
 
 local ZERO_PUBLIC = {
 	cash = 0,
@@ -58,6 +73,8 @@ local ZERO_PUBLIC = {
 local function validSession(session: any): boolean
 	return type(session) == "table"
 		and type(session.userId) == "number"
+		and session.userId == math.floor(session.userId)
+		and math.abs(session.userId) <= 9007199254740991
 		and type(session.id) == "string"
 		and session.id ~= ""
 		and type(session.active) == "boolean"
@@ -149,7 +166,7 @@ local function getRecord(session: any, requireReady: boolean): (Record?, string?
 		return nil, "NOT_READY"
 	end
 	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	if record == nil or record.session ~= session then
 		return nil, "NOT_READY"
 	end
 	if record.closing or record.writeBlocked then
@@ -190,26 +207,38 @@ local function chargeCost(profile: Schema.Profile, entry: Catalog.Entry)
 end
 
 local function markDirty(record: Record)
+	record.revision += 1
 	record.dirty = true
 	publish(record.session)
 end
 
-local function saveRecord(record: Record): boolean
-	if record.writeBlocked or record.closing or not record.dirty then
-		return false
+local function terminal(code: string?): boolean
+	return code == "STALE" or code == "INCOMPATIBLE_VERSION" or code == "MISSING" or code == "INVALID_DATA"
+end
+
+-- Called only after reserving this record. No wallet mutation yields.
+local function saveRecord(record: Record)
+	local session = record.session
+	local function current(): boolean
+		return sessions[session.userId] == record and session.active and not record.closing and not record.writeBlocked
 	end
-	if record.session.active ~= true then
-		return false
+	if not current() then return end
+	local startedAt = os.clock()
+	local revision = record.revision
+	local ok, code
+	if not record.dirty and type(store.renew) == "function" then
+		ok, code = store:renew(session.userId, session.id, current)
+	else
+		ok, code = store:save(session.userId, session.id, Schema.copy(record.profile), current)
 	end
-	local ok, code = store:save(record.session.userId, record.session.id, record.profile)
+	if sessions[session.userId] ~= record then return end
 	if ok then
-		record.dirty = false
-		return true
-	end
-	if code == "STALE" or code == "INCOMPATIBLE_VERSION" or code == "MISSING" then
+		if record.revision == revision then record.dirty = false end
+		record.renewAt = startedAt + config.leaseSeconds / 2
+	elseif terminal(code) then
 		record.writeBlocked = true
+		warn("[Economy] autosave blocked: " .. tostring(code))
 	end
-	return false
 end
 
 local function clockNow(): number
@@ -282,18 +311,33 @@ local function incomeTick()
 end
 
 local function autosaveTick()
-	if config == nil then
-		return
-	end
-	for _, record in pairs(sessions) do
-		if record.session.active == true
-			and record.session.ready == true
-			and not record.closing
-			and not record.writeBlocked
-			and record.dirty
-		then
-			saveRecord(record)
+	if config == nil or autosaves >= 2 then return end
+	local eligible = {}
+	local now = os.clock()
+	for userId, record in pairs(sessions) do
+		if record.session.active and not record.closing and not record.writeBlocked and not record.saving
+			and (record.dirty or (config.persistenceMode == "durable" and now >= record.renewAt)) then
+			table.insert(eligible, userId)
 		end
+	end
+	table.sort(eligible)
+	local first = 1
+	for i, id in ipairs(eligible) do
+		if id > rotation then first = i; break end
+	end
+	for i = 0, math.min(#eligible, 2 - autosaves) - 1 do
+		local id = eligible[(first + i - 1) % #eligible + 1]
+		local record = sessions[id]
+		if record == nil or record.closing or record.saving then continue end
+		rotation = id
+		record.saving = true
+		autosaves += 1
+		task.spawn(function()
+			local ok = pcall(saveRecord, record)
+			record.saving = false
+			autosaves -= 1
+			if not ok then warn("[Economy] autosave failed: UNAVAILABLE") end
+		end)
 	end
 end
 
@@ -306,11 +350,23 @@ function Service.init(deps: any): boolean
 	local placeId = if type(dependencies.placeId) == "number" then dependencies.placeId else game.PlaceId
 	config = Config.resolve(dependencies.config or {}, isStudio, placeId)
 	catalogView = resolveCatalog()
+	catalogReady = catalogView.count > 0
+	if config.persistenceMode == "durable" then
+		for kind, ids in pairs(PERSISTED_IDS) do
+			for _, id in ipairs(ids) do
+				local entry = Catalog.lookup(catalogView, id)
+				if entry == nil or entry.kind ~= kind then catalogReady = false end
+			end
+		end
+	end
+	local timeout = finite(dependencies.shutdownTimeout) or 10
+	closeBudget = math.clamp(timeout, 1, 20)
 
 	local storeOptions = {
 		mode = config.persistenceMode,
 		storeName = config.storeName,
-		retryCount = math.max(config.loadRetryCount, config.saveRetryCount),
+		loadRetryCount = config.loadRetryCount,
+		saveRetryCount = config.saveRetryCount,
 		retryDelay = config.retryDelay,
 		leaseSeconds = config.leaseSeconds,
 		leaseWaitSeconds = config.leaseWaitSeconds,
@@ -347,18 +403,21 @@ function Service.start()
 		return
 	end
 	running = true
+	runGeneration += 1
+	local generation = runGeneration
 	task.spawn(function()
-		while running do
+		while running and runGeneration == generation do
 			task.wait(config.baseIncomeInterval)
-			if running then
+			if running and runGeneration == generation then
 				incomeTick()
 			end
 		end
 	end)
 	task.spawn(function()
-		while running do
-			task.wait(config.autosaveInterval)
-			if running then
+		while running and runGeneration == generation do
+			-- Two workers per pass; three passes cover the six-plot MVP.
+			task.wait(config.autosaveInterval / 3)
+			if running and runGeneration == generation then
 				autosaveTick()
 			end
 		end
@@ -367,6 +426,7 @@ end
 
 function Service.stop()
 	running = false
+	runGeneration += 1
 end
 
 -- Deterministic test hook. Production income is driven by Service.start().
@@ -389,7 +449,7 @@ function Service.load(session: any): (boolean, string?)
 		if existing == nil then
 			break
 		end
-		if existing.session.id == session.id then
+		if existing.session == session then
 			if not existing.closing and not existing.writeBlocked then
 				return true, "OK"
 			end
@@ -417,26 +477,33 @@ function Service.load(session: any): (boolean, string?)
 		return false, "NOT_READY"
 	end
 
-	local loadOk, profile, code = pcall(store.load, store, session.userId, session.id)
+	-- Do not sanitize a stored inventory through a missing/failed catalog.
+	if not catalogReady then
+		releaseLock(session.userId, token)
+		return false, "UNAVAILABLE"
+	end
+	local claimStarted = os.clock()
+	local loadOk, profile, code = pcall(store.load, store, session.userId, session.id, function()
+		return session.active and locks[session.userId] == token
+	end)
 	if not loadOk then
-		store:release(session.userId, session.id)
 		releaseLock(session.userId, token)
 		return false, "UNAVAILABLE"
 	end
 	if profile == nil then
 		releaseLock(session.userId, token)
-		return false, code or "UNAVAILABLE"
+		return false, if session.active then code or "UNAVAILABLE" else "NOT_READY"
 	end
 
 	if session.active ~= true or sessions[session.userId] ~= nil then
-		store:release(session.userId, session.id)
+		pcall(store.release, store, session.userId, session.id)
 		releaseLock(session.userId, token)
 		return false, "NOT_READY"
 	end
 
 	local sanitized, sanitizeCode = Schema.sanitize(profile, config, catalogView)
 	if sanitized == nil then
-		store:release(session.userId, session.id)
+		pcall(store.release, store, session.userId, session.id)
 		releaseLock(session.userId, token)
 		return false, sanitizeCode or "INVALID_DATA"
 	end
@@ -446,6 +513,9 @@ function Service.load(session: any): (boolean, string?)
 		profile = sanitized,
 		writeBlocked = false,
 		dirty = false,
+		revision = 0,
+		saving = false,
+		renewAt = claimStarted + config.leaseSeconds / 2,
 		closing = false,
 	}
 	releaseLock(session.userId, token)
@@ -453,47 +523,54 @@ function Service.load(session: any): (boolean, string?)
 	return true, "OK"
 end
 
-function Service.close(session: any)
-	if not validSession(session) then
-		return
-	end
+-- Existing Lifecycle callers can ignore the optional result. Never wait for a
+-- platform RPC beyond the caller budget: revoke its transform and retire locally.
+function Service.close(session: any): (boolean, string)
+	if not validSession(session) then return false, "INVALID_REQUEST" end
 	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
-		return
+	if record == nil or record.session ~= session then return false, "NOT_READY" end
+	local deadline = os.clock() + closeBudget
+	if record.closing then
+		while record.closeCode == nil and os.clock() < deadline do task.wait(0.05) end
+		return record.closeCode == "OK", record.closeCode or "TIMEOUT"
 	end
-
-	local token = acquireLock(session.userId)
-	if token == nil then
-		return
-	end
-	record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
-		releaseLock(session.userId, token)
-		return
-	end
-
 	record.closing = true
-	if not record.writeBlocked then
-		local saved, saveCode = store:save(session.userId, session.id, record.profile)
-		if not saved then
-			if saveCode == "STALE" or saveCode == "INCOMPATIBLE_VERSION" or saveCode == "MISSING" then
-				record.writeBlocked = true
-			end
-		else
-			store:release(session.userId, session.id)
-		end
+	local function current(): boolean
+		return sessions[session.userId] == record and record.closeCode == nil and os.clock() < deadline
 	end
-
-	sessions[session.userId] = nil
-	releaseLock(session.userId, token)
-
+	local function finalize(): (boolean, string)
+		while record.saving and current() do task.wait(0.05) end
+		if not current() then return false, "TIMEOUT" end
+		if record.writeBlocked then return false, "STALE" end
+		local snapshot = if record.dirty then Schema.copy(record.profile) else nil
+		if type(store.finish) == "function" then
+			return store:finish(session.userId, session.id, snapshot, current)
+		end
+		-- Compatibility with existing v1 injected adapters. Production uses finish.
+		if snapshot then
+			local ok, code = store:save(session.userId, session.id, snapshot, current)
+			if not ok then return false, code or "UNAVAILABLE" end
+		end
+		if not current() then return false, "TIMEOUT" end
+		return store:release(session.userId, session.id, current)
+	end
+	task.spawn(function()
+		local called, saved, code = pcall(finalize)
+		if current() then
+			record.closeCode = if called and saved then "OK" else (if called then code or "UNAVAILABLE" else "UNAVAILABLE")
+		end
+	end)
+	while record.closeCode == nil and os.clock() < deadline do task.wait(0.05) end
+	local result = record.closeCode or "TIMEOUT"
+	record.closeCode = result
+	if sessions[session.userId] == record then sessions[session.userId] = nil end
 	local ledger = grantLedgers[session.userId]
-	if ledger ~= nil then
+	if ledger then
 		pruneLedger(ledger, clockNow())
-		if ledger.count == 0 then
-			grantLedgers[session.userId] = nil
-		end
+		if ledger.count == 0 then grantLedgers[session.userId] = nil end
 	end
+	if result ~= "OK" then warn("[Economy] final save not confirmed: " .. result) end
+	return result == "OK", result
 end
 
 function Service.getPublic(session: any): any
@@ -501,7 +578,7 @@ function Service.getPublic(session: any): any
 		return emptyPublic()
 	end
 	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	if record == nil or record.session ~= session or record.closing or record.writeBlocked then
 		return emptyPublic()
 	end
 	return publicSnapshot(record.profile)
