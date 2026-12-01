@@ -38,7 +38,8 @@ local function integer(value: any, default: number, minimum: number, maximum: nu
 	if numberValue == nil then
 		return default
 	end
-	return math.floor(clamp(numberValue, minimum, maximum) + 0.5)
+	-- Bound the rounded result too so a fractional cap cannot be exceeded.
+	return clamp(math.floor(clamp(numberValue, minimum, maximum) + 0.5), minimum, maximum)
 end
 
 local function boundedNumber(value: any, default: number, minimum: number, maximum: number): number
@@ -67,11 +68,8 @@ local function sanitizeItems(raw: any, view: Catalog.View): { [string]: boolean 
 		return items
 	end
 	for id, owned in pairs(raw) do
-		if type(id) == "string" and owned == true and Catalog.lookup(view, id) ~= nil then
-			local entry = Catalog.lookup(view, id)
-			if entry ~= nil and entry.kind == "item" then
-				items[id] = true
-			end
+		if type(id) == "string" and owned == true and Catalog.savedKind(view, id) == "item" then
+			items[id] = true
 		end
 	end
 	return items
@@ -84,8 +82,7 @@ local function sanitizeCharges(raw: any, view: Catalog.View, maxCharges: number)
 	end
 	for id, count in pairs(raw) do
 		if type(id) == "string" then
-			local entry = Catalog.lookup(view, id)
-			if entry ~= nil and entry.kind == "sabotage" and not Catalog.isFreeSabotage(entry) then
+			if id ~= "suspicious_candy" and Catalog.savedKind(view, id) == "sabotage" then
 				local value = integer(count, 0, 0, maxCharges)
 				if value > 0 then
 					charges[id] = value

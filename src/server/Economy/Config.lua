@@ -94,14 +94,14 @@ local function stringFrom(economy: any, root: any, key: string, default: string)
 	return value
 end
 
-local function copyStats(source: any): { [string]: number }
+local function copyStats(source: any, maximum: number): { [string]: number }
 	local stats = {}
 	for key, _default in pairs(DEFAULT_STATS) do
 		local value = 0
 		if type(source) == "table" then
 			local candidate = finite(source[key])
 			if candidate ~= nil and candidate >= 0 then
-				value = candidate
+				value = math.min(candidate, maximum)
 			end
 		end
 		if type(key) == "string" then
@@ -156,25 +156,28 @@ function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): Re
 		end
 	end
 
-	local starterStats = copyStats(economy.starterBaseStats or root.starterBaseStats)
 	local baseIncomeInterval = numberFrom(economy, root, "baseIncomeInterval", 5, 0.25, 3600)
 	local autosaveInterval = numberFrom(economy, root, "autosaveInterval", 30, 1, 3600)
 	local leaseSeconds = numberFrom(economy, root, "leaseSeconds", 300, 10, 86400)
+	local maxBaseStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12)
+	local starterStats = copyStats(economy.starterBaseStats or root.starterBaseStats, maxBaseStat)
 
+	-- Currency counters are integers in Schema v1. Normalize tunables too,
+	-- so income and caps cannot produce balances that change on save/reload.
 	return {
-		starterCash = numberFrom(economy, root, "starterCash", 100, 0, 1e12),
-		starterMenace = numberFrom(economy, root, "starterMenace", 0, 0, 1e12),
-		baseIncomeCash = numberFrom(economy, root, "baseIncomeCash", 5, 0, 1e12),
+		starterCash = integerFrom(economy, root, "starterCash", 100, 0, 1e12),
+		starterMenace = integerFrom(economy, root, "starterMenace", 0, 0, 1e12),
+		baseIncomeCash = integerFrom(economy, root, "baseIncomeCash", 5, 0, 1e12),
 		baseIncomeInterval = baseIncomeInterval,
 		autosaveInterval = autosaveInterval,
 		loadRetryCount = integerFrom(economy, root, "loadRetryCount", 3, 0, 10),
 		saveRetryCount = integerFrom(economy, root, "saveRetryCount", 3, 0, 10),
 		retryDelay = numberFrom(economy, root, "retryDelay", 0.5, 0, 10),
 		leaseSeconds = math.max(leaseSeconds, autosaveInterval * 2),
-		maxCash = numberFrom(economy, root, "maxCash", 1e12, 1, 1e15),
-		maxMenace = numberFrom(economy, root, "maxMenace", 1e9, 1, 1e15),
+		maxCash = integerFrom(economy, root, "maxCash", 1e12, 1, 1e15),
+		maxMenace = integerFrom(economy, root, "maxMenace", 1e9, 1, 1e15),
 		maxCharges = integerFrom(economy, root, "maxCharges", 99, 1, 1e6),
-		maxBaseStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12),
+		maxBaseStat = maxBaseStat,
 		maxGrantIds = integerFrom(economy, root, "maxGrantIds", 2048, 1, 1e6),
 		loadLockTimeout = numberFrom(economy, root, "loadLockTimeout", 15, 1, 120),
 		storeName = stringFrom(economy, root, "storeName", "RaiseAUselessChild_v1"),

@@ -22,9 +22,11 @@ type Session = {
 
 type Record = {
 	session: Session,
+	sessionId: string,
 	profile: Schema.Profile,
 	writeBlocked: boolean,
 	dirty: boolean,
+	mutationVersion: number,
 	closing: boolean,
 }
 
@@ -59,6 +61,8 @@ local ZERO_PUBLIC = {
 local function validSession(session: any): boolean
 	return type(session) == "table"
 		and type(session.userId) == "number"
+		and math.abs(session.userId) <= 9007199254740991
+		and session.userId % 1 == 0
 		and type(session.id) == "string"
 		and session.id ~= ""
 		and type(session.active) == "boolean"
@@ -150,13 +154,13 @@ local function getRecord(session: any, requireReady: boolean): (Record?, string?
 		return nil, "NOT_READY"
 	end
 	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	if record == nil or record.session ~= session or record.sessionId ~= session.id then
 		return nil, "NOT_READY"
 	end
 	if record.closing or record.writeBlocked then
 		return nil, "NOT_READY"
 	end
-	if requireReady and session.ready ~= true then
+	if requireReady and record.session.ready ~= true then
 		return nil, "NOT_READY"
 	end
 	return record, nil
@@ -191,20 +195,32 @@ local function chargeCost(profile: Schema.Profile, entry: Catalog.Entry)
 end
 
 local function markDirty(record: Record)
+	record.mutationVersion += 1
 	record.dirty = true
 	publish(record.session)
 end
 
 local function saveRecord(record: Record): boolean
-	if record.writeBlocked or record.closing or not record.dirty then
+	if record.writeBlocked or record.closing then
 		return false
 	end
-	if record.session.active ~= true then
+	if record.session.active ~= true or record.session.id ~= record.sessionId then
 		return false
 	end
-	local ok, code = store:save(record.session.userId, record.session.id, record.profile)
+	-- Save may yield: snapshot the profile and do not clear a mutation that
+	-- arrived while the save was in flight.
+	local version = record.mutationVersion
+	local callOk, ok, code = pcall(store.save, store, record.session.userId, record.sessionId, Schema.copy(record.profile))
+	if sessions[record.session.userId] ~= record or record.closing or record.session.active ~= true or record.session.id ~= record.sessionId then
+		return false
+	end
+	if not callOk then
+		return false
+	end
 	if ok then
-		record.dirty = false
+		if record.mutationVersion == version then
+			record.dirty = false
+		end
 		return true
 	end
 	if code == "STALE" or code == "INCOMPATIBLE_VERSION" or code == "MISSING" then
@@ -229,6 +245,27 @@ local function ledgerFor(userId: number): Ledger
 	return ledger
 end
 
+local function compactLedger(ledger: Ledger)
+	if ledger.head <= 1 or (ledger.count > 0 and ledger.head <= ledger.count) then
+		return
+	end
+
+	-- Pruning removes entries from the head. Rebuild the retained suffix so
+	-- the queue's index range stays bounded by the configured ID cap too.
+	local compacted = {}
+	local nextIndex = 0
+	for index = ledger.head, ledger.tail do
+		local id = ledger.order[index]
+		if id ~= nil then
+			nextIndex += 1
+			compacted[nextIndex] = id
+		end
+	end
+	ledger.order = compacted
+	ledger.head = 1
+	ledger.tail = nextIndex
+end
+
 -- Entries share one retention time, so FIFO order is also expiry order.
 local function pruneLedger(ledger: Ledger, now: number)
 	while ledger.head <= ledger.tail do
@@ -244,9 +281,10 @@ local function pruneLedger(ledger: Ledger, now: number)
 			ledger.count -= 1
 		end
 	end
+	compactLedger(ledger)
 end
 
-local function incomeTick()
+local function incomeTick(generation: number?)
 	if config == nil or dependencies == nil then
 		return
 	end
@@ -261,9 +299,12 @@ local function incomeTick()
 	if not ok or type(list) ~= "table" then
 		return
 	end
+	local paid = {}
 	for _, session in ipairs(list) do
+		if generation ~= nil and generation ~= runGeneration then return end
 		local record = getRecord(session, true)
-		if record ~= nil then
+		if record ~= nil and not paid[record] then
+			paid[record] = true
 			local newCash = clamp(record.profile.cash + config.baseIncomeCash, 0, config.maxCash)
 			if newCash ~= record.profile.cash then
 				record.profile.cash = newCash
@@ -277,13 +318,22 @@ local function autosaveTick()
 	if config == nil then
 		return
 	end
+	-- Sweep departed users even if they never rejoin this server.
+	local now = clockNow()
+	for userId, ledger in pairs(grantLedgers) do
+		if sessions[userId] == nil then
+			pruneLedger(ledger, now)
+			if ledger.count == 0 then grantLedgers[userId] = nil end
+		end
+	end
 	for _, record in pairs(sessions) do
 		if record.session.active == true
 			and record.session.ready == true
+			and record.session.id == record.sessionId
 			and not record.closing
 			and not record.writeBlocked
-			and record.dirty
 		then
+			-- Renew the durable lease even while progression is unchanged.
 			saveRecord(record)
 		end
 	end
@@ -345,7 +395,7 @@ function Service.start()
 		while running and runGeneration == generation do
 			task.wait(config.baseIncomeInterval)
 			if running and runGeneration == generation then
-				incomeTick()
+				incomeTick(generation)
 			end
 		end
 	end)
@@ -373,6 +423,7 @@ function Service.load(session: any): (boolean, string?)
 	if not validSession(session) or session.active ~= true then
 		return false, "NOT_READY"
 	end
+	local sessionId = session.id
 	if config == nil or catalogView == nil or store == nil then
 		return false, "UNAVAILABLE"
 	end
@@ -384,8 +435,8 @@ function Service.load(session: any): (boolean, string?)
 		if existing == nil then
 			break
 		end
-		if existing.session.id == session.id then
-			if not existing.closing and not existing.writeBlocked then
+		if existing.session == session then
+			if existing.sessionId == sessionId and not existing.closing and not existing.writeBlocked then
 				return true, "OK"
 			end
 			return false, "NOT_READY"
@@ -398,7 +449,7 @@ function Service.load(session: any): (boolean, string?)
 			return false, "UNAVAILABLE"
 		end
 		task.wait(0.05)
-		if session.active ~= true then
+		if session.active ~= true or session.id ~= sessionId then
 			return false, "NOT_READY"
 		end
 	end
@@ -407,14 +458,14 @@ function Service.load(session: any): (boolean, string?)
 	if token == nil then
 		return false, "UNAVAILABLE"
 	end
-	if session.active ~= true or sessions[session.userId] ~= nil then
+	if session.active ~= true or session.id ~= sessionId or sessions[session.userId] ~= nil then
 		releaseLock(session.userId, token)
 		return false, "NOT_READY"
 	end
 
-	local loadOk, profile, code = pcall(store.load, store, session.userId, session.id)
+	local loadOk, profile, code = pcall(store.load, store, session.userId, sessionId)
 	if not loadOk then
-		store:release(session.userId, session.id)
+		pcall(store.release, store, session.userId, sessionId)
 		releaseLock(session.userId, token)
 		return false, "UNAVAILABLE"
 	end
@@ -423,24 +474,26 @@ function Service.load(session: any): (boolean, string?)
 		return false, code or "UNAVAILABLE"
 	end
 
-	if session.active ~= true or sessions[session.userId] ~= nil then
-		store:release(session.userId, session.id)
+	if session.active ~= true or session.id ~= sessionId or sessions[session.userId] ~= nil then
+		pcall(store.release, store, session.userId, sessionId)
 		releaseLock(session.userId, token)
 		return false, "NOT_READY"
 	end
 
 	local sanitized, sanitizeCode = Schema.sanitize(profile, config, catalogView)
 	if sanitized == nil then
-		store:release(session.userId, session.id)
+		pcall(store.release, store, session.userId, sessionId)
 		releaseLock(session.userId, token)
 		return false, sanitizeCode or "INVALID_DATA"
 	end
 
 	sessions[session.userId] = {
 		session = session,
+		sessionId = sessionId,
 		profile = sanitized,
 		writeBlocked = false,
 		dirty = false,
+		mutationVersion = 0,
 		closing = false,
 	}
 	releaseLock(session.userId, token)
@@ -453,7 +506,7 @@ function Service.close(session: any)
 		return
 	end
 	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	if record == nil or record.session ~= session or record.sessionId ~= session.id then
 		return
 	end
 
@@ -462,20 +515,20 @@ function Service.close(session: any)
 		return
 	end
 	record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	if record == nil or record.session ~= session or record.sessionId ~= session.id then
 		releaseLock(session.userId, token)
 		return
 	end
 
 	record.closing = true
 	if not record.writeBlocked then
-		local saved, saveCode = store:save(session.userId, session.id, record.profile)
-		if not saved then
+		local callOk, saved, saveCode = pcall(store.save, store, session.userId, record.sessionId, Schema.copy(record.profile))
+		if not callOk or not saved then
 			if saveCode == "STALE" or saveCode == "INCOMPATIBLE_VERSION" or saveCode == "MISSING" then
 				record.writeBlocked = true
 			end
 		else
-			store:release(session.userId, session.id)
+			pcall(store.release, store, session.userId, record.sessionId)
 		end
 	end
 
@@ -484,7 +537,13 @@ function Service.close(session: any)
 
 	local ledger = grantLedgers[session.userId]
 	if ledger ~= nil then
-		pruneLedger(ledger, clockNow())
+		local now = clockNow()
+		for id, expiry in pairs(ledger.ids) do
+			if expiry == math.huge then
+				ledger.ids[id] = now + config.grantRetentionSeconds
+			end
+		end
+		pruneLedger(ledger, now)
 		if ledger.count == 0 then
 			grantLedgers[session.userId] = nil
 		end
@@ -492,11 +551,8 @@ function Service.close(session: any)
 end
 
 function Service.getPublic(session: any): any
-	if not validSession(session) or session.active ~= true or session.ready ~= true then
-		return emptyPublic()
-	end
-	local record = sessions[session.userId]
-	if record == nil or record.session.id ~= session.id then
+	local record = getRecord(session, true)
+	if record == nil then
 		return emptyPublic()
 	end
 	return publicSnapshot(record.profile)
@@ -633,7 +689,8 @@ function Service.grant(session: any, grantId: string, cash: number, menace: numb
 		return false, "RATE_LIMITED"
 	end
 
-	ledger.ids[grantId] = now + config.grantRetentionSeconds
+	-- Live joins never forget an accepted ID. Start its retention clock on close.
+	ledger.ids[grantId] = math.huge
 	ledger.tail += 1
 	ledger.order[ledger.tail] = grantId
 	ledger.count += 1
@@ -652,7 +709,7 @@ function Service.increaseBaseStat(session: any, statKey: string, delta: number):
 		return nil
 	end
 	local amount = finite(delta)
-	if amount == nil or amount < 0 then
+	if amount == nil or amount <= 0 then
 		return nil
 	end
 	local current = record.profile.baseStats[statKey]
