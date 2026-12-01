@@ -138,7 +138,10 @@ function Controller:notice(notice: any)
 		end
 	elseif notice.kind == "Competition" then
 		local competition = self.store:get().competition
-		local event = if competition.typeId == "maths_exam" then "Maths exam" elseif competition.typeId == "gaming_tournament" then "Gaming tournament" else "School competition"
+		-- Notice v1 has no typeId. Do not attribute a new event to the previous
+		-- event's type when remotes arrive in a different order.
+		local typeId = if notice.eventId == competition.eventId then competition.typeId else nil
+		local event = if typeId == "maths_exam" then "Maths exam" elseif typeId == "gaming_tournament" then "Gaming tournament" else "School competition"
 		if notice.outcome == "announced" then
 			self:feedback(event .. " starts soon. Prepare your child!", "warning")
 		elseif notice.outcome == "resolved" then
