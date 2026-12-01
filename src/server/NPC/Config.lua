@@ -65,16 +65,22 @@ function Config.isFiniteNumber(n)
 	return type(n)=="number" and n==n and math.abs(n)<math.huge
 end
 
+-- Current table-valued settings are flat numeric ranges. Copy their containers
+-- so resolved runtime settings cannot mutate defaults or caller overrides.
+local function copyValue(value)
+	return if type(value) == "table" then table.clone(value) else value
+end
+
 function Config.resolve(overrides)
 	local cfg = {}
 	for key, value in Config.DEFAULTS do
-		cfg[key] = value
+		cfg[key] = copyValue(value)
 	end
 
 	if type(overrides) == "table" then
 		for key, value in overrides do
 			if cfg[key] ~= nil and type(value) == type(cfg[key]) and (type(value) ~= "number" or Config.isFiniteNumber(value)) then
-				cfg[key] = value
+				cfg[key] = copyValue(value)
 			end
 		end
 	end
@@ -84,6 +90,8 @@ function Config.resolve(overrides)
 	cfg.tickRate=math.clamp(cfg.tickRate,1,60)
 	cfg.maxDisruption=math.clamp(cfg.maxDisruption,0,8)
 	cfg.majorBenefitDelta=math.max(0.001,cfg.majorBenefitDelta)
+	-- Successful backfires must remain visible for at least one default tick.
+	cfg.benefitHold=math.max(0.05,cfg.benefitHold)
 	return cfg
 end
 

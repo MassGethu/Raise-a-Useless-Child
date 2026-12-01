@@ -320,6 +320,23 @@ function NPCService.spawn(session, plot, baseStats)
 		return false
 	end
 
+	-- World plots must carry all required model/marker fields. Do not silently
+	-- Bounds is required so a child never silently spawns unbounded.
+	-- Validate optional plot fields when supplied so wrong-type fields are
+	-- rejected while minimal plot stubs can still use Controller's radius bound.
+	if plot.bounds ~= nil and (typeof(plot.bounds) ~= "Instance" or not plot.bounds:IsA("BasePart")) then
+		warn(("[NPC] spawn rejected: plot %s has invalid bounds"):format(tostring(plot.id)))
+		return false
+	end
+	if plot.model ~= nil and (typeof(plot.model) ~= "Instance" or not plot.model:IsA("Model")) then
+		warn("[NPC] spawn rejected: plot.model is not a Model")
+		return false
+	end
+	if plot.playerSpawn ~= nil and (typeof(plot.playerSpawn) ~= "Instance" or not plot.playerSpawn:IsA("BasePart")) then
+		warn(("[NPC] spawn rejected: plot %s has invalid playerSpawn"):format(tostring(plot.id)))
+		return false
+	end
+
 	local existing = state.childrenByUserId[session.userId]
 	if existing and not controllerMatchesSession(existing, session) then
 		if existing.session and existing.session.active == true then
@@ -346,9 +363,6 @@ function NPCService.spawn(session, plot, baseStats)
 	local deps = state.deps or {}
 	local ok, failure = xpcall(function()
 		local bounds = plot.bounds
-		if typeof(bounds) ~= "Instance" or not bounds:IsA("BasePart") then
-			bounds = nil
-		end
 
 		local position = childSpawn.CFrame * CFrame.new(0, cfg.groundOffset, 0)
 		rig = Rig.build(position, paletteFor(plot.id))

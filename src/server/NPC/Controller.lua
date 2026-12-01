@@ -16,9 +16,13 @@ local WHITE = Color3.new(1,1,1)
 
 function Controller.new(o)
 	local self=setmetatable({session=o.session,plot=o.plot,rig=o.rig,bounds=o.bounds,cfg=o.cfg,
+		sessionIdAtCreation=o.session.id,userIdAtCreation=o.session.userId,
 		callbacks=o.callbacks or {},clock=0,removed=false,disruptedUntil=0,
 		ledger=Stats.new(o.baseStats,o.cfg), adapter=Adapter.new(o.actionPack,o.actionModules),
 		rng=Random.new(o.seed or 1),spawnPosition=o.rig.root.Position,stallCount=0},Controller)
+	-- A constructor may fail after issuing a token or allocating visual resources.
+	-- Keep the partially initialized controller reachable for synchronous rollback.
+	local ok, result = xpcall(function()
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
 	local skip={o.rig.model}
@@ -33,6 +37,12 @@ function Controller.new(o)
 	self:_recoverPosition()
 	self:_beginActivity(Activities.get('idle'))
 	return self
+	end, function(message) return tostring(message) end)
+	if not ok then
+		pcall(function() self:destroy() end)
+		error(result, 0)
+	end
+	return result
 end
 
 function Controller:getStats() return self.ledger:getSnapshot() end
@@ -47,6 +57,7 @@ function Controller:_cancel(reason)
 	self.token=nil
 	self.adapter:stop(reason)
 	self.wanderTarget=nil
+	self.noPathElapsed=0
 	self.speed=0
 end
 function Controller:_beginActivity(a)
@@ -60,7 +71,10 @@ function Controller:_beginActivity(a)
 	-- Start A3 on a neutral authored pose; A3 exclusively owns its joints while active.
 	Rig.setPose(self.rig,'idle',0,0)
 	local seconds=self.adapter:begin(a,self.rig,self.bounds,function()
-		return not self.removed and self.session.active and Token.isCurrent(token)
+		return not self.removed and self.session.active == true
+			and self.session.id == self.sessionIdAtCreation
+			and self.session.userId == self.userIdAtCreation
+			and Token.isCurrent(token)
 	end)
 	if seconds then self.activityEndsAt=self.clock+seconds end
 	if not self.adapter.current then Rig.setProp(self.rig,a.prop) end
@@ -156,17 +170,36 @@ function Controller:_pickWaypoint()
 	local pos=self.rig.root.Position
 	-- Prefer a waypoint with a clear swept route. Keep one bounded local alternative
 	-- if a concave layout has no direct path among these samples.
-	local sample
 	for _=1,4 do
+		local sample
 		if self.bounds and self.bounds.Parent then sample=Bounds.sample(self.bounds,pos,self.cfg.wanderPadding,self.rng)
 		else sample=self:_clampToBounds(self.spawnPosition+Vector3.new(self.rng:NextNumber(-4,4),0,self.rng:NextNumber(-4,4))) end
-		if not self.walk:_obstructed(pos,sample) then break end
+		if self.walk:_clear(pos,sample) then return sample end
 	end
-	return sample
+	-- Global samples can all land behind walls or outside a narrow clear route.
+	-- Try bounded local steps before falling back to the already recovered position.
+	local distance=math.min(self.walk.maxStep,0.5)
+	for index=0,7 do
+		local angle=index*math.pi/4
+		local sample=self:_clampToBounds(pos+Vector3.new(math.cos(angle)*distance,0,math.sin(angle)*distance))
+		if (sample-pos).Magnitude>1e-4 and self.walk:_clear(pos,sample) then return sample end
+	end
+	return pos
 end
 function Controller:_updateMotion(dt)
 	local root=self.rig.root
-	if not self.wanderTarget then self.wanderTarget=self:_pickWaypoint(); self.walk:reset(root.Position,self.wanderTarget) end
+	if not self.wanderTarget then
+		local target=self:_pickWaypoint()
+		if not target or (target-root.Position).Magnitude<=1e-4 then
+			self.speed=0
+			self.noPathElapsed=(self.noPathElapsed or 0)+dt
+			if self.noPathElapsed>=self.walk.stallTimeout then
+				self.noPathElapsed=0; self.stallCount+=1; self:_beginActivity(Activities.get('idle'))
+			end
+			return
+		end
+		self.noPathElapsed=0; self.wanderTarget=target; self.walk:reset(root.Position,self.wanderTarget)
+	end
 	local moved=self.walk:step(dt,root.Position,self.wanderTarget)
 	self.speed=0
 	if moved.stalled then

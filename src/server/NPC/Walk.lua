@@ -34,14 +34,14 @@ local DEFAULTS = {
 }
 
 local function positive(value, fallback)
-	if type(value) ~= "number" or value ~= value or value <= 0 then
+	if type(value) ~= "number" or value ~= value or value <= 0 or value == math.huge then
 		return fallback
 	end
 	return value
 end
 
 local function nonNegative(value, fallback)
-	if type(value) ~= "number" or value ~= value or value < 0 then
+	if type(value) ~= "number" or value ~= value or value < 0 or value == math.huge then
 		return fallback
 	end
 	return value
@@ -188,7 +188,12 @@ function Walk:_nativeObstructed(fromPosition, toPosition)
 		self.overlap = overlap
 	end
 	if #world:GetPartBoundsInBox(CFrame.new(toPosition),footprint,self.overlap) > 0 then return true end
-	return world:Blockcast(CFrame.new(fromPosition),footprint,direction,params) ~= nil
+	-- Instances can throw on reading an unavailable member, unlike plain tables.
+	local hasBlockcast, blockcast = pcall(function() return world.Blockcast end)
+	if hasBlockcast and type(blockcast) == "function" then
+		return blockcast(world,CFrame.new(fromPosition),footprint,direction,params) ~= nil
+	end
+	return world:Raycast(fromPosition,direction,params) ~= nil
 end
 
 function Walk:_obstructed(fromPosition, toPosition)
@@ -196,7 +201,10 @@ function Walk:_obstructed(fromPosition, toPosition)
 		local ok, blocked = pcall(self.isObstructed, fromPosition, toPosition)
 		return not ok or blocked == true
 	end
-	return self:_nativeObstructed(fromPosition, toPosition)
+	-- A native query failure must not abort the shared tick or bypass collision.
+	-- Treat it like a blocked route so the normal bounded stall handoff still runs.
+	local ok, blocked = pcall(self._nativeObstructed, self, fromPosition, toPosition)
+	return not ok or blocked == true
 end
 
 function Walk:_clear(fromPosition, toPosition)
@@ -207,7 +215,7 @@ end
 -- selects a new Controller waypoint. A stalled result is the handoff point for
 -- Controller to drop the unreachable target and choose another one.
 function Walk:step(dt, position, target)
-	if type(dt) ~= "number" or dt <= 0 or not isVector3(position) or not isVector3(target) then
+	if type(dt) ~= "number" or dt ~= dt or dt <= 0 or dt == math.huge or not isVector3(position) or not isVector3(target) then
 		return result(position, position, "invalid", false, false, false, false, 0, target)
 	end
 

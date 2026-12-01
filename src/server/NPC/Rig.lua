@@ -179,9 +179,13 @@ end
 
 -- Builds the child at `position` (the root CFrame, already raised off the ground).
 function Rig.build(position, palette)
-	palette = palette or DEFAULT_PALETTE
+	-- Palette entries are immutable Color3 values; the mutable table is per rig.
+	palette = table.clone(palette or DEFAULT_PALETTE)
 
 	local model = Instance.new("Model")
+	-- Rig.build owns partial allocations until it successfully returns a rig.
+	-- The caller cannot clean up a model it never received.
+	local ok, result = xpcall(function()
 	model.Name = "UselessChild"
 
 	local root = makePart("HumanoidRootPart", ROOT_SIZE, palette.skin, model)
@@ -243,6 +247,12 @@ function Rig.build(position, palette)
 
 	model.PrimaryPart = root
 	return rig
+	end, function(message) return tostring(message) end)
+	if not ok then
+		pcall(function() model:Destroy() end)
+		error(result, 0)
+	end
+	return result
 end
 
 --------------------------------------------------------------------------
