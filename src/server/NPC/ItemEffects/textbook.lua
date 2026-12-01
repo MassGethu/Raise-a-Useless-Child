@@ -45,13 +45,12 @@ return {
 			end
 		end
 
-		-- Four low-count native parts make the layered textbook: back cover,
-		-- shrinking page block, front cover, and a small bookmark.
-		local backCover = ctx:part("TextbookBackCover", Vector3.new(1.18, 1.48, 0.10), COVER_COLOR, Enum.PartType.Block)
-		ctx:place(backCover, safeWorld)
-		local bookWeld = ctx:grip(backCover, hand, gripLocal)
+			-- Four low-count native parts make the layered textbook: back cover,
+			-- shrinking page block, front cover, and a small bookmark.
+			local backCover = ctx:part("TextbookBackCover", Vector3.new(1.18, 1.48, 0.10), COVER_COLOR, Enum.PartType.Block)
+			ctx:place(backCover, safeWorld)
 
-		local pageOffset = CFrame.new(0, 0, -0.11)
+			local pageOffset = CFrame.new(0, 0, -0.11)
 		local pages = ctx:part("TextbookPages", Vector3.new(1.04, 1.34, 0.14), PAGE_COLOR, Enum.PartType.Block)
 		ctx:place(pages, safeWorld * pageOffset)
 		local pageWeld = ctx:grip(pages, backCover, pageOffset)
@@ -101,10 +100,12 @@ return {
 			frontCover.Size = backCover.Size
 			pageWeld.C0 = pageOffset
 			ribbonWeld.C0 = CFrame.new(0.35 * pageScale, -0.72 * pageScale, -0.25)
-			-- The cover's top edge, not its centre, touches the visible mouth.
-			local mouth = head.CFrame * CFrame.new(0, -head.Size.Y * 0.2, -head.Size.Z * 0.5 - 0.10)
-			local atMouth = mouth * CFrame.new(0, -backCover.Size.Y * 0.5 + 0.06 * chew, 0)
-			bookWeld.C0 = gripLocal:Lerp(hand.CFrame:ToObjectSpace(atMouth), lift)
-		end
+				-- The cover's top edge, not its centre, touches the visible mouth.
+				local mouth = head.CFrame * CFrame.new(0, -head.Size.Y * 0.2, -head.Size.Z * 0.5 - 0.10)
+				local atMouth = mouth * CFrame.new(0, -backCover.Size.Y * 0.5 + 0.06 * chew, 0)
+				local desired = hand.CFrame * gripLocal:Lerp(hand.CFrame:ToObjectSpace(atMouth), lift)
+				local safe = ctx:bounded(desired, 1.05)
+				if safe then ctx:place(backCover, safe) end
+			end
 	end,
 }
