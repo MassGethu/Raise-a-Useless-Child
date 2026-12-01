@@ -47,6 +47,7 @@ local locks: { [number]: any } = {}
 local grantLedgers: { [number]: Ledger } = {}
 local initialized = false
 local running = false
+local runGeneration = 0
 
 local ZERO_PUBLIC = {
 	cash = 0,
@@ -262,20 +263,11 @@ local function incomeTick()
 	end
 	for _, session in ipairs(list) do
 		local record = getRecord(session, true)
-		if record ~= nil and record.dirty ~= nil then
-			local state = nil
-			if type(dependencies.npc) == "table" and type(dependencies.npc.getState) == "function" then
-				local stateOk, result = pcall(dependencies.npc.getState, session)
-				if stateOk then
-					state = result
-				end
-			end
-			if type(state) == "table" and type(state.activityId) == "string" and state.activityId ~= "" then
-				local newCash = clamp(record.profile.cash + config.baseIncomeCash, 0, config.maxCash)
-				if newCash ~= record.profile.cash then
-					record.profile.cash = newCash
-					markDirty(record)
-				end
+		if record ~= nil then
+			local newCash = clamp(record.profile.cash + config.baseIncomeCash, 0, config.maxCash)
+			if newCash ~= record.profile.cash then
+				record.profile.cash = newCash
+				markDirty(record)
 			end
 		end
 	end
@@ -347,18 +339,20 @@ function Service.start()
 		return
 	end
 	running = true
+	runGeneration += 1
+	local generation = runGeneration
 	task.spawn(function()
-		while running do
+		while running and runGeneration == generation do
 			task.wait(config.baseIncomeInterval)
-			if running then
+			if running and runGeneration == generation then
 				incomeTick()
 			end
 		end
 	end)
 	task.spawn(function()
-		while running do
+		while running and runGeneration == generation do
 			task.wait(config.autosaveInterval)
-			if running then
+			if running and runGeneration == generation then
 				autosaveTick()
 			end
 		end
@@ -367,6 +361,7 @@ end
 
 function Service.stop()
 	running = false
+	runGeneration += 1
 end
 
 -- Deterministic test hook. Production income is driven by Service.start().

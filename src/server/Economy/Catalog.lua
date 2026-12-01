@@ -25,11 +25,19 @@ local VALID_KINDS = {
 	defence = true,
 }
 
-local function finiteNonNegative(value: any): number
-	if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
-		return 0
-	end
-	return math.max(0, value)
+local function validCost(value: any): boolean
+	return type(value) == "number"
+		and value == value
+		and value ~= math.huge
+		and value ~= -math.huge
+		and value >= 0
+		and math.floor(value) == value
+end
+
+function Catalog.isValidCost(costCash: any, costMenace: any): boolean
+	-- A price is a pair. Reject the complete entry when either currency is
+	-- malformed instead of silently turning one side into a free purchase.
+	return validCost(costCash) and validCost(costMenace)
 end
 
 local function addEntry(view: View, source: any, fallbackId: string?)
@@ -44,13 +52,16 @@ local function addEntry(view: View, source: any, fallbackId: string?)
 	if type(kind) ~= "string" or not VALID_KINDS[kind] then
 		return
 	end
+	if not Catalog.isValidCost(source.costCash, source.costMenace) then
+		return
+	end
 	local entry: Entry = {
 		id = id,
 		label = if type(source.label) == "string" then source.label else id,
 		description = if type(source.description) == "string" then source.description else "",
 		kind = kind,
-		costCash = math.floor(finiteNonNegative(source.costCash)),
-		costMenace = math.floor(finiteNonNegative(source.costMenace)),
+		costCash = source.costCash,
+		costMenace = source.costMenace,
 	}
 	view.byId[id] = entry
 	view.idsByKind[kind][id] = true
@@ -101,7 +112,11 @@ function Catalog.lookup(view: View?, id: string): Entry?
 end
 
 function Catalog.isFreeSabotage(entry: Entry?): boolean
-	return entry ~= nil and entry.kind == "sabotage" and entry.id == "suspicious_candy"
+	return entry ~= nil
+		and entry.kind == "sabotage"
+		and entry.id == "suspicious_candy"
+		and entry.costCash == 0
+		and entry.costMenace == 0
 end
 
 return Catalog

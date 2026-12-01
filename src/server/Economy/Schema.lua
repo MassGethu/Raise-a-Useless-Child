@@ -41,6 +41,14 @@ local function integer(value: any, default: number, minimum: number, maximum: nu
 	return math.floor(clamp(numberValue, minimum, maximum) + 0.5)
 end
 
+local function boundedNumber(value: any, default: number, minimum: number, maximum: number): number
+	local numberValue = finiteNumber(value)
+	if numberValue == nil then
+		return default
+	end
+	return clamp(numberValue, minimum, maximum)
+end
+
 local function copyMap(source: any): { [string]: any }
 	local result = {}
 	if type(source) == "table" then
@@ -93,7 +101,9 @@ local function sanitizeStats(raw: any, maxBaseStat: number): { [string]: number 
 	for _, key in ipairs(Schema.STAT_KEYS) do
 		local value = 0
 		if type(raw) == "table" then
-			value = integer(raw[key], 0, 0, maxBaseStat)
+			-- Base stats are bounded numbers, not currency counters. Preserve
+			-- finite fractional values from valid legacy v1 profiles.
+			value = boundedNumber(raw[key], 0, 0, maxBaseStat)
 		end
 		stats[key] = value
 	end
@@ -103,8 +113,7 @@ end
 function Schema.newProfile(config: any, view: Catalog.View): Profile
 	local stats = {}
 	for _, key in ipairs(Schema.STAT_KEYS) do
-		local value = config.starterBaseStats[key]
-		stats[key] = clamp(if type(value) == "number" then value else 0, 0, config.maxBaseStat)
+		stats[key] = boundedNumber(config.starterBaseStats[key], 0, 0, config.maxBaseStat)
 	end
 	return {
 		schemaVersion = Schema.VERSION,
