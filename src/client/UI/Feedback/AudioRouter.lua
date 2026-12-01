@@ -203,6 +203,11 @@ function AudioRouter.new(playCue, now)
 	end
 
 	local function noticeFallbackKey(notice, cue)
+		-- The two perspectives can use Sabotage/Defence and different item IDs.
+		-- Without a stable event ID, coalesce only briefly by the affected pair.
+		if cue == "blocked" then
+			return table.concat({cue, field(notice.attackerUserId), field(notice.targetUserId)}, "|")
+		end
 		return table.concat({
 			cue,
 			field(notice.kind),
