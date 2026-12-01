@@ -15,7 +15,7 @@ return {
 	itemId = "textbook",
 	activityId = "book_eating",
 	duration = DURATION,
-	create = function(ctx)
+	create = function(ctx: any)
 		local hand = ctx:body("RightHand") or ctx:body("Hand")
 		local head = ctx:body("Head")
 		if not hand or not head then

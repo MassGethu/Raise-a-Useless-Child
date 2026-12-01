@@ -11,11 +11,12 @@ return {
 	activityId = "art",
 	duration = DURATION,
 
-	create = function(ctx)
+	create = function(ctx: any)
 		local rootCF = ctx.root.CFrame
 		local stationCF = ctx:bounded(rootCF * CFrame.new(0, 0, -2.05), 1.45)
 		if not stationCF then
-			stationCF = rootCF
+			-- No safe footprint on an undersized plot; keep the timed action prop-free.
+			return function(_t) end
 		end
 
 		-- The panel faces the child. Its local -Z side is the paintable front.
@@ -37,7 +38,7 @@ return {
 		ctx:place(rightLeg, canvasCF * CFrame.new(0.66, -1.88, 0.38) * CFrame.Angles(0, 0, 0.24))
 
 		-- Four short strokes are revealed in order as the brush crosses their path.
-		local marks = {}
+		local marks: {{part: any, start: number, finish: number, base: any?, size: any?}} = {}
 		local markOne = ctx:part("PaintMarkOne", Vector3.new(0.90, 0.12, 0.025), Color3.fromRGB(230, 82, 86))
 		ctx:place(markOne, canvasCF * CFrame.new(-0.34, 0.30, -0.075) * CFrame.Angles(0, 0, -0.12))
 		markOne.Transparency = 1

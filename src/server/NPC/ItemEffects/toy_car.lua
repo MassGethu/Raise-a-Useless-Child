@@ -1,5 +1,15 @@
 --!strict
 
+type EffectScope = {
+	root: BasePart,
+	pose: (EffectScope, string, CFrame) -> (),
+	bounded: (EffectScope, CFrame, number) -> CFrame?,
+	part: (EffectScope, string, Vector3, Color3, Enum.PartType?) -> BasePart,
+	place: (EffectScope, BasePart, CFrame) -> (),
+	grip: (EffectScope, BasePart, BasePart, CFrame) -> Weld,
+}
+type PropOffset = { part: BasePart, cf: CFrame }
+
 local ENVELOPE_RADIUS = 1.55
 local DISPATCH_END = 0.9
 
@@ -12,7 +22,7 @@ local TIRE_COLOR = Color3.fromRGB(24, 24, 28)
 local HUB_COLOR = Color3.fromRGB(190, 196, 202)
 local WHEEL_ROTATION = CFrame.new()
 
-local function animate(ctx, core, t)
+local function animate(ctx: EffectScope, core: BasePart?, t: number)
 	local steer = math.sin(t * 3.2) * 0.16
 	local bob = math.sin(t * 7) * 0.035
 
@@ -40,9 +50,9 @@ return {
 	itemId = "toy_car",
 	activityId = "taxi",
 	duration = 4,
-	create = function(ctx)
+	create = function(ctx: EffectScope)
 		local carWorldCF = ctx:bounded(ctx.root.CFrame * CFrame.new(-1.65,-2.5,-1.8), ENVELOPE_RADIUS)
-		if not carWorldCF then return function(t) animate(ctx, nil, t) end end
+		if not carWorldCF then return function(t: number) animate(ctx, nil, t) end end
 
 		local core = ctx:part("TaxiBody", Vector3.new(1.55, 0.46, 2.25), LOWER_BODY_COLOR)
 		local hood = ctx:part("TaxiHood", Vector3.new(1.36, 0.22, 0.58), BODY_COLOR)
@@ -71,24 +81,24 @@ return {
 		ctx:place(frontBumper, carWorldCF * CFrame.new(0, -0.12, -1.16))
 		ctx:place(rearBumper, carWorldCF * CFrame.new(0, -0.12, 1.16))
 
-		local wheelOffsets = {
-			{ wheelFrontLeft, CFrame.new(-0.84, -0.28, -0.7) * WHEEL_ROTATION },
-			{ wheelFrontRight, CFrame.new(0.84, -0.28, -0.7) * WHEEL_ROTATION },
-			{ wheelRearLeft, CFrame.new(-0.84, -0.28, 0.7) * WHEEL_ROTATION },
-			{ wheelRearRight, CFrame.new(0.84, -0.28, 0.7) * WHEEL_ROTATION },
+		local wheelOffsets: {PropOffset} = {
+			{ part = wheelFrontLeft, cf = CFrame.new(-0.84, -0.28, -0.7) * WHEEL_ROTATION },
+			{ part = wheelFrontRight, cf = CFrame.new(0.84, -0.28, -0.7) * WHEEL_ROTATION },
+			{ part = wheelRearLeft, cf = CFrame.new(-0.84, -0.28, 0.7) * WHEEL_ROTATION },
+			{ part = wheelRearRight, cf = CFrame.new(0.84, -0.28, 0.7) * WHEEL_ROTATION },
 		}
 		for _, entry in wheelOffsets do
-			ctx:place(entry[1], carWorldCF * entry[2])
+			ctx:place(entry.part, carWorldCF * entry.cf)
 		end
 
-		local hubOffsets = {
-			{ hubFrontLeft, CFrame.new(-0.94, -0.28, -0.7) * WHEEL_ROTATION },
-			{ hubFrontRight, CFrame.new(0.94, -0.28, -0.7) * WHEEL_ROTATION },
-			{ hubRearLeft, CFrame.new(-0.94, -0.28, 0.7) * WHEEL_ROTATION },
-			{ hubRearRight, CFrame.new(0.94, -0.28, 0.7) * WHEEL_ROTATION },
+		local hubOffsets: {PropOffset} = {
+			{ part = hubFrontLeft, cf = CFrame.new(-0.94, -0.28, -0.7) * WHEEL_ROTATION },
+			{ part = hubFrontRight, cf = CFrame.new(0.94, -0.28, -0.7) * WHEEL_ROTATION },
+			{ part = hubRearLeft, cf = CFrame.new(-0.94, -0.28, 0.7) * WHEEL_ROTATION },
+			{ part = hubRearRight, cf = CFrame.new(0.94, -0.28, 0.7) * WHEEL_ROTATION },
 		}
 		for _, entry in hubOffsets do
-			ctx:place(entry[1], carWorldCF * entry[2])
+			ctx:place(entry.part, carWorldCF * entry.cf)
 		end
 
 		ctx:grip(hood, core, CFrame.new(0, 0.32, -0.72))
@@ -100,13 +110,13 @@ return {
 		ctx:grip(rearBumper, core, CFrame.new(0, -0.12, 1.16))
 
 		for _, entry in wheelOffsets do
-			ctx:grip(entry[1], core, entry[2])
+			ctx:grip(entry.part, core, entry.cf)
 		end
 		for _, entry in hubOffsets do
-			ctx:grip(entry[1], core, entry[2])
+			ctx:grip(entry.part, core, entry.cf)
 		end
 
-		return function(t)
+		return function(t: number)
 			animate(ctx, core, t)
 		end
 	end,

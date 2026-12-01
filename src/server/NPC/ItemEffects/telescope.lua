@@ -4,6 +4,7 @@
 -- at two distinct scan points. The scope is made only from server-owned Parts.
 
 local DURATION = 4
+local ENVELOPE_RADIUS = 1.2 -- Includes the eyepiece and every fixed segment corner.
 
 local function clamp01(value: number): number
 	return math.clamp(value, 0, 1)
@@ -22,6 +23,12 @@ return {
 	create = function(ctx)
 		local rightHand = ctx:body("RightHand") or ctx:body("Right Arm")
 		local leftHand = ctx:body("LeftHand") or ctx:body("Left Arm")
+		local restGrip = CFrame.new(0, 0.12, -0.72) * CFrame.Angles(math.rad(-16), 0, 0)
+		local initial = if rightHand then rightHand.CFrame * restGrip else ctx.root.CFrame * CFrame.new(0, 1.4, -0.9)
+		local safeInitial = ctx:bounded(initial, ENVELOPE_RADIUS)
+		if not safeInitial then
+			return function(_t: number) end -- A tiny plot cannot contain this prop.
+		end
 
 		-- Four low-count pieces: a long blue tube, two gold collars, and a dark lens.
 		-- The core is the only piece attached to the character. The other pieces
@@ -54,12 +61,12 @@ return {
 			tubeGrip = ctx:grip(
 				tube,
 				rightHand,
-				CFrame.new(0, 0.12, -0.72) * CFrame.Angles(math.rad(-16), 0, 0)
+				rightHand.CFrame:ToObjectSpace(safeInitial)
 			)
 		else
 			-- The normal R15 hand is expected, but leave the prop scope-owned if a
 			-- reduced rig omits it rather than indexing a missing body part.
-			ctx:place(tube, ctx.root.CFrame * CFrame.new(0, 1.4, -0.9))
+			ctx:place(tube, safeInitial)
 		end
 
 		-- These fixed segments follow the tube through its single attachment.
@@ -110,13 +117,16 @@ return {
 			end
 
 			local head = ctx:body("Head")
-			if head and tubeGrip then
+			if head and tubeGrip and rightHand then
 				local lift = smoothStep(elapsed/0.8)
 				local sweep = smoothStep((elapsed-1.45)/0.75)
-				local eye = head.CFrame * CFrame.new(0.32,0.14,-head.Size.Z/2-0.12)
+				local headDepth: number = head.Size.Z
+				local eye = head.CFrame * CFrame.new(0.32,0.14,-headDepth/2-0.12)
 				local aim = ctx.root.CFrame.Rotation * CFrame.Angles(0,math.rad(-26+52*sweep),0) * CFrame.Angles(math.rad(22),0,0)
 				local target = CFrame.new(eye.Position)*aim*CFrame.new(0,0,-1.06)
-				tubeGrip.C0 = CFrame.new(0,0,-0.6):Lerp(rightHand.CFrame:ToObjectSpace(target),lift)
+				local world = rightHand.CFrame * CFrame.new(0,0,-0.6):Lerp(rightHand.CFrame:ToObjectSpace(target),lift)
+				local safe = ctx:bounded(world, ENVELOPE_RADIUS)
+				if safe then tubeGrip.C0 = rightHand.CFrame:ToObjectSpace(safe) end
 			end
 			ctx:pose("RightShoulder", rightPose)
 			ctx:pose("LeftShoulder", leftPose)

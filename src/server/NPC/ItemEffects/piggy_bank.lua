@@ -3,24 +3,28 @@
 local DURATION = 4
 local DROP_DURATION = 0.4
 local DROP_TIMES = { 0.82, 1.64, 2.46 }
+local COIN_RADIUS = 0.17 -- Covers the full size-box diagonal at any rotation.
+local BANK_RADIUS = 1.15 -- Covers the core and every welded detail about its centre.
 
 local function smoothstep(value: number): number
 	local x = math.clamp(value, 0, 1)
 	return x * x * (3 - 2 * x)
 end
 
-local function placeCoin(ctx, coin, target, radius)
+local function placeCoin(ctx: any, coin: any, target: any, radius: number): boolean
 	local safe = ctx:bounded(target, radius)
 	if safe then
 		ctx:place(coin, safe)
+		return true
 	end
+	return false
 end
 
 return {
 	itemId = "piggy_bank",
 	activityId = "bank",
 	duration = DURATION,
-	create = function(ctx)
+	create = function(ctx: any)
 		local hand = ctx:body("RightHand") or ctx:body("Right Arm") or ctx.root
 		local bankColour = Color3.fromRGB(245, 143, 154)
 		local snoutColour = Color3.fromRGB(255, 177, 180)
@@ -50,6 +54,8 @@ return {
 		ctx:grip(leftEar, bank, CFrame.new(-0.45, 0.46, 0.02))
 		ctx:grip(rightEar, bank, CFrame.new(0.45, 0.46, 0.02))
 
+		local bankParts = { bank, snout, leftNostril, rightNostril, slot, leftEar, rightEar }
+
 		-- Coins are created once and reused for the three drops.
 		local coins = {
 			ctx:part("CoinA", Vector3.new(0.08, 0.22, 0.22), goldColour, Enum.PartType.Cylinder),
@@ -59,7 +65,7 @@ return {
 		for _, coin in coins do
 			coin.Material = Enum.Material.Metal
 			coin.Transparency = 1
-			placeCoin(ctx, coin, ctx.root.CFrame * CFrame.new(0, 1, 0), 0.12)
+			placeCoin(ctx, coin, ctx.root.CFrame * CFrame.new(0, 1, 0), COIN_RADIUS)
 		end
 
 		return function(t)
@@ -81,20 +87,26 @@ return {
 			ctx:pose("Neck", CFrame.Angles(headTilt, rhythm * 0.04, 0))
 
 			local bankFrame = bank.CFrame
+			-- Never clamp a hand weld or move the rig: hide the assembly at plot edges.
+			local safeBank = ctx:bounded(bankFrame, BANK_RADIUS)
+			local bankVisible = safeBank ~= nil and (safeBank.Position - bankFrame.Position).Magnitude < 0.00001
+			for _, part in bankParts do
+				part.Transparency = if bankVisible then 0 else 1
+			end
 			for index, coin in coins do
 				local phase = elapsed - DROP_TIMES[index]
-				if phase >= 0 and phase < DROP_DURATION then
+				if bankVisible and phase >= 0 and phase < DROP_DURATION then
 					local progress = smoothstep(phase / DROP_DURATION)
 					local x = math.sin(progress * math.pi) * 0.13
 					local y = 1.12 - progress * 0.58
 					local z = 0.02 + math.sin(progress * math.pi * 2) * 0.04
-					coin.Transparency = 0
-					placeCoin(
+					local placed = placeCoin(
 						ctx,
 						coin,
 						bankFrame * CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90)),
-						0.12
+						COIN_RADIUS
 					)
+					coin.Transparency = if placed then 0 else 1
 				else
 					coin.Transparency = 1
 				end

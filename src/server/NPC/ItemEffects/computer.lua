@@ -15,7 +15,7 @@ local function makePart(ctx, name, size, color, shape)
 	if shape then
 		return ctx:part(name, size, color, shape)
 	end
-	return ctx:part(name, size, color)
+	return ctx:part(name, size, color, shape)
 end
 
 local function place(ctx, origin, name, size, color, offset, shape)

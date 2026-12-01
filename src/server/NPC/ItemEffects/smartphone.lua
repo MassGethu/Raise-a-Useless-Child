@@ -35,9 +35,9 @@ return {
 	create = function(ctx)
 		local hand = ctx:body("RightHand")
 		local head = ctx:body("Head")
-		if not hand or not head then
+		if not hand or not head or not ctx:bounded(hand.CFrame * REST_GRIP, PHONE_RADIUS) then
 			return function(_t)
-				-- The lead cleans up the empty activity scope.
+				-- Missing rig parts or an undersized plot: keep the scope empty.
 			end
 		end
 
@@ -57,6 +57,7 @@ return {
 		attach(ctx, capture, phone, CAPTURE_OFFSET)
 
 		return function(t)
+			if not phone.Parent then return end
 			local time = math.clamp(t or 0, 0, DURATION)
 			local rise = smooth01(time / 0.8)
 			local lower = smooth01((time - 3.3) / 0.7)
@@ -87,9 +88,12 @@ return {
 			local selfieCF = head.CFrame * CFrame.new(selfieOffsetX, selfieOffsetY, selfieOffsetZ)
 			local target = restCF:Lerp(selfieCF, selfie)
 			local bounded = ctx:bounded(target, PHONE_RADIUS)
-			if bounded then
-				target = bounded
+			if not bounded then
+				-- Bounds can shrink mid-routine; retire props rather than escape.
+				ctx.folder:ClearAllChildren()
+				return
 			end
+			target = bounded
 
 			local awayFromChild = target.Position - head.Position
 			if awayFromChild.Magnitude < 0.01 then

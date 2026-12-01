@@ -10,6 +10,8 @@ local HANDLE_SIZE = Vector3.new(1.25, 0.16, 0.16)
 local PLATE_SIZE = Vector3.new(0.2, 0.55, 0.55)
 local PLATE_OFFSET = 0.72
 local GRIP_OFFSET = CFrame.new(0, -0.08, 0) * CYLINDER_ROTATION
+-- Covers every assembly corner at any orientation, including the outer plates.
+local PROP_RADIUS = 0.92
 
 local function smoothPulse(progress)
 	if progress <= 0 or progress >= 1 then
@@ -23,13 +25,21 @@ return {
 	activityId = "fitness",
 	duration = DURATION,
 
-	create = function(ctx)
+	create = function(ctx: any)
 		local leftHand = ctx:body("LeftHand")
 		local rightHand = ctx:body("RightHand")
 
 		if not leftHand or not rightHand then
 			return function(_t)
-				return nil
+				return
+			end
+		end
+
+		local leftFit = ctx:bounded(leftHand.CFrame * GRIP_OFFSET, PROP_RADIUS)
+		local rightFit = ctx:bounded(rightHand.CFrame * GRIP_OFFSET, PROP_RADIUS)
+		if not leftFit or not rightFit then
+			return function(_t)
+				return
 			end
 		end
 
@@ -40,15 +50,10 @@ return {
 		local rightPlateNear = ctx:part("DumbbellRightPlateNear", PLATE_SIZE, PLATE_COLOR, Enum.PartType.Cylinder)
 		local rightPlateFar = ctx:part("DumbbellRightPlateFar", PLATE_SIZE, PLATE_COLOR, Enum.PartType.Cylinder)
 
-		local leftHandleWorld = leftHand.CFrame * GRIP_OFFSET
-		local rightHandleWorld = rightHand.CFrame * GRIP_OFFSET
-		local leftFit = ctx:bounded(leftHandleWorld, 0.55)
-		local rightFit = ctx:bounded(rightHandleWorld, 0.55)
-
-		ctx:place(leftHandle, leftFit or leftHandleWorld)
-		ctx:place(rightHandle, rightFit or rightHandleWorld)
-		ctx:grip(leftHandle, leftHand, GRIP_OFFSET)
-		ctx:grip(rightHandle, rightHand, GRIP_OFFSET)
+		-- Anchored handles follow the sampled hands without letting a live-hand weld
+		-- overwrite the clamp or pull the assembly outside the plot between ticks.
+		ctx:place(leftHandle, leftFit)
+		ctx:place(rightHandle, rightFit)
 
 		local leftNearOffset = CFrame.new(-PLATE_OFFSET, 0, 0) * CYLINDER_ROTATION
 		local leftFarOffset = CFrame.new(PLATE_OFFSET, 0, 0) * CYLINDER_ROTATION
@@ -65,7 +70,24 @@ return {
 		ctx:grip(rightPlateNear, rightHandle, rightNearOffset)
 		ctx:grip(rightPlateFar, rightHandle, rightFarOffset)
 
+		local disabled = false
 		return function(t)
+			if disabled then return end
+			local nextLeft = ctx:bounded(leftHand.CFrame * GRIP_OFFSET, PROP_RADIUS)
+			local nextRight = ctx:bounded(rightHand.CFrame * GRIP_OFFSET, PROP_RADIUS)
+			if not nextLeft or not nextRight then
+				-- A resized plot that no longer fits must not retain out-of-bounds props.
+				disabled = true
+				ctx.folder:ClearAllChildren()
+				return
+			end
+			ctx:place(leftHandle, nextLeft)
+			ctx:place(rightHandle, nextRight)
+			ctx:place(leftPlateNear, nextLeft * leftNearOffset)
+			ctx:place(leftPlateFar, nextLeft * leftFarOffset)
+			ctx:place(rightPlateNear, nextRight * rightNearOffset)
+			ctx:place(rightPlateFar, nextRight * rightFarOffset)
+
 			local elapsed = math.clamp(tonumber(t) or 0, 0, DURATION)
 			local activeTime = elapsed - 0.3
 			local leftLift = 0

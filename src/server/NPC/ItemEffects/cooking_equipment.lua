@@ -15,10 +15,11 @@ return {
 	duration = 4,
 	create = function(ctx)
 		-- The station is in front of the child, with enough clearance for the jar.
-		-- A bounded fallback keeps the prop visible even on a very small activity pad.
-		local station = ctx:bounded(ctx.root.CFrame * CFrame.new(0, -0.65, -1.9), 1.0)
+		-- Reserve the counter's half-diagonal for any relative plot/child yaw.
+		local station = ctx:bounded(ctx.root.CFrame * CFrame.new(0, -0.65, -1.9), 1.1)
 		if not station then
-			station = ctx.root.CFrame * CFrame.new(0, -0.65, -1.4)
+			-- An undersized plot cannot contain the station; do not place it outside.
+			return function() end
 		end
 
 		local base = ctx:part("BlenderBase", Vector3.new(0.24, 1.35, 1.35), BODY_BLUE, Enum.PartType.Cylinder)
@@ -38,7 +39,7 @@ return {
 		local lid = ctx:part("BlenderLid", Vector3.new(0.16, 1.08, 1.08), DARK_BLUE, Enum.PartType.Cylinder)
 		lid.Material = Enum.Material.SmoothPlastic
 
-		local handle = ctx:part("BlenderHandle", Vector3.new(0.16, 0.68, 0.2), BODY_BLUE)
+		local handle = ctx:part("BlenderHandle", Vector3.new(0.16, 0.68, 0.2), BODY_BLUE, Enum.PartType.Block)
 		handle.Material = Enum.Material.SmoothPlastic
 
 		local liquid = ctx:part("BlenderLiquid", Vector3.new(0.5, 0.72, 0.72), GREEN, Enum.PartType.Cylinder)
@@ -54,15 +55,15 @@ return {
 		local ingredientC = ctx:part("IngredientC", Vector3.new(0.14, 0.14, 0.14), CLEAR, Enum.PartType.Ball)
 		ingredientC.Material = Enum.Material.SmoothPlastic
 
-		local bladeA = ctx:part("BlenderBladeA", Vector3.new(0.72, 0.05, 0.09), CLEAR)
+		local bladeA = ctx:part("BlenderBladeA", Vector3.new(0.72, 0.05, 0.09), CLEAR, Enum.PartType.Block)
 		bladeA.Material = Enum.Material.Metal
-		local bladeB = ctx:part("BlenderBladeB", Vector3.new(0.09, 0.05, 0.72), CLEAR)
+		local bladeB = ctx:part("BlenderBladeB", Vector3.new(0.09, 0.05, 0.72), CLEAR, Enum.PartType.Block)
 		bladeB.Material = Enum.Material.Metal
 
-		local button = ctx:part("BlenderButton", Vector3.new(0.22, 0.14, 0.12), GREEN)
+		local button = ctx:part("BlenderButton", Vector3.new(0.22, 0.14, 0.12), GREEN, Enum.PartType.Block)
 		button.Material = Enum.Material.Neon
 
-		local stand = ctx:part("BlenderCounter", Vector3.new(1.55, 1.65, 1.55), BODY_BLUE)
+		local stand = ctx:part("BlenderCounter", Vector3.new(1.55, 1.65, 1.55), BODY_BLUE, Enum.PartType.Block)
 		ctx:place(stand, station * CFrame.new(0,-1.525,0))
 
 		return function(t)
