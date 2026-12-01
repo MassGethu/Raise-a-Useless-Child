@@ -10,6 +10,7 @@ local SabotagePanel = require(script.Parent.SabotagePanel)
 local DefencePanel = require(script.Parent.DefencePanel)
 local TargetSelection = require(script.Parent.TargetSelection)
 local CatalogView = require(script.Parent.CatalogView)
+local ShellAdapter = require(script.Parent.Feedback.ShellAdapter)
 local Controller = {}
 Controller.__index = Controller
 
@@ -22,12 +23,13 @@ function Controller.new(deps: any): any
 	self.store = StateStore.new()
 	self.catalog = {}
 	self.catalogLoaded = false
-	self.remotesBound = false
-	self.feedbackUntil = 0
+		self.remotesBound = false
+		self.feedbackUntil = 0
+		self.feedbackPersistent = false
 	self.screen = Theme.create("ScreenGui", {
 		Name = "RaiseChildUI", ResetOnSpawn = false, DisplayOrder = 20,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = false,
-		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		ClipToDeviceSafeArea = true, SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 	}, deps.playerGui)
 	self.root = Theme.create("Frame", {
@@ -38,18 +40,34 @@ function Controller.new(deps: any): any
 		Size = UDim2.new(1, -24, 0, 64), BackgroundColor3 = Theme.palette.surface,
 		BackgroundTransparency = 0.05, TextWrapped = true, TextSize = 16, ZIndex = 60,
 	})
-	Theme.corner(self.feedbackLabel, 10)
-	Theme.padding(self.feedbackLabel, 8)
-	self.requests = Requests.new({
+		Theme.corner(self.feedbackLabel, 10)
+		Theme.padding(self.feedbackLabel, 8)
+		self.b6 = ShellAdapter.new({
+			parent = self.root, effectParent = self.feedbackLabel, localUserId = deps.player.UserId,
+			resolveName = function(userId, fallback)
+				if userId == deps.player.UserId then return "You" end
+				local player = deps.players:GetPlayerByUserId(userId)
+				return if player then player.DisplayName else fallback
+			end,
+			onPresentation = function(presentation)
+				self:feedback(presentation.body or presentation.title or "Neighbourhood update", presentation.tone, true)
+			end,
+		})
+		self.requests = Requests.new({
 		fire = function(payload: any)
-			if not self.actionRequest then error("Game remotes are unavailable") end
-			self.actionRequest:FireServer(payload)
+				if not self.actionRequest then error("Game remotes are unavailable") end
+				self.b6:trackRequest(payload)
+				self.actionRequest:FireServer(payload)
 		end,
 		guid = function() return deps.httpService:GenerateGUID(false) end,
 		clock = os.clock,
 		onChange = function() self:render() end,
-		onFeedback = function(text: string, tone: string, result: any?)
-			if result and result.ok then
+			onFeedback = function(text: string, tone: string, result: any?)
+				if result then
+					self.b6:onResult(result)
+					return
+				end
+				if result and result.ok then
 				if result.action == "Sync" or result.action == "Sabotage" or result.action == "BuyDefence" then return end
 				text = if result.action == "BuyItem" then "Item purchased! Your child's state comes from the server."
 					else "Charge purchased! Your server inventory is updating."
@@ -59,12 +77,14 @@ function Controller.new(deps: any): any
 	})
 	self.context = {
 		theme = Theme, catalog = self.catalog,
-		panels = { parenting = ParentingPanel, sabotage = SabotagePanel, defence = DefencePanel },
-		now = function() return deps.workspace:GetServerTimeNow() end,
-		feedback = function(text: string, tone: string) self:feedback(text, tone) end,
-		onShopVisibility = function(open: boolean)
-			self.hud.root.Visible = not open
-			self.feedbackLabel.Visible = not open and os.clock() < self.feedbackUntil
+			panels = { parenting = ParentingPanel, sabotage = SabotagePanel, defence = DefencePanel },
+			now = function() return deps.workspace:GetServerTimeNow() end,
+			feedback = function(text: string, tone: string) self:feedback(text, tone) end,
+			feedbackAdapter = self.b6,
+			onShopVisibility = function(open: boolean)
+				self.hud.root.Visible = not open
+				self.feedbackLabel.Visible = not open and os.clock() < self.feedbackUntil
+				self.b6:shopChanged(open)
 		end,
 		request = function(action: string, itemId: string?, targetUserId: number?)
 			if action ~= "Sync" and not self.store:get().ready then
@@ -89,8 +109,9 @@ function Controller.new(deps: any): any
 			return nil
 		end,
 	})
-	self.unsubscribe = self.store:subscribe(function(snapshot: any)
-		self:render()
+		self.unsubscribe = self.store:subscribe(function(snapshot: any)
+			self:render()
+			self.b6:onState(snapshot)
 		if snapshot.ready then
 			if not self.wasReady then
 				self:feedback("Start with a textbook. Open Shop to raise your child!", "success")
@@ -102,14 +123,15 @@ function Controller.new(deps: any): any
 	return self
 end
 
-function Controller:feedback(text: string, tone: string?)
+function Controller:feedback(text: string, tone: string?, persistent: boolean?)
 	if self.destroyed then return end
 	self.feedbackLabel.Text = text
 	self.feedbackLabel.TextColor3 = if tone == "danger" or tone == "error" then Theme.palette.danger
 		elseif tone == "success" then Theme.palette.success else Theme.palette.text
 	self.feedbackLabel.Visible = not (self.shop and self.shop.isOpen)
+	self.feedbackPersistent = persistent == true
 	if self.shop then self.shop:setFeedback(text, tone) end
-	self.feedbackUntil = os.clock() + 7
+	self.feedbackUntil = if self.feedbackPersistent then math.huge else os.clock() + 7
 end
 
 function Controller:render()
@@ -122,32 +144,13 @@ end
 
 function Controller:notice(notice: any)
 	if type(notice) ~= "table" then return end
-	local localId = self.deps.player.UserId
-	local actor = if type(notice.actorName) == "string" then string.sub(notice.actorName, 1, 100) else "A neighbour"
-	local targetPlayer = if type(notice.targetUserId) == "number" then self.deps.players:GetPlayerByUserId(notice.targetUserId) else nil
-	local target = if notice.targetUserId == localId then "your" elseif targetPlayer then targetPlayer.DisplayName .. "'s" else "the neighbour's"
-	if notice.kind == "Sabotage" or notice.kind == "Defence" then
-		if notice.outcome == "blocked" then
-			self:feedback(if notice.attackerUserId == localId then "Prank blocked by the neighbour's protection. No charge used." else "Protection blocked " .. actor .. "'s prank!", "warning")
-		elseif notice.outcome == "disruption" then
-			self:feedback(if notice.attackerUserId == localId then "Prank landed! " .. target .. " child is briefly distracted. Check your Menace." else actor .. " distracted your child. The effect is temporary; a shield can clear it.", "warning")
-		elseif notice.outcome == "minor_benefit" or notice.outcome == "major_benefit" then
-			self:feedback("Backfire! The prank benefited " .. target .. " child. The attacker earns no Menace.", "success")
-		elseif notice.kind == "Defence" then
-			self:feedback("Defence updated. Check protection in your HUD.", "success")
-		end
-	elseif notice.kind == "Competition" then
-		local competition = self.store:get().competition
-		-- Notice v1 has no typeId. Do not attribute a new event to the previous
-		-- event's type when remotes arrive in a different order.
-		local typeId = if notice.eventId == competition.eventId then competition.typeId else nil
-		local event = if typeId == "maths_exam" then "Maths exam" elseif typeId == "gaming_tournament" then "Gaming tournament" else "School competition"
-		if notice.outcome == "announced" then
-			self:feedback(event .. " starts soon. Prepare your child!", "warning")
-		elseif notice.outcome == "resolved" then
-			local winner = if type(notice.winnerName) == "string" then string.sub(notice.winnerName, 1, 100) else "The winner"
-			self:feedback(event .. ": " .. winner .. " won! Rewards come from the server.", "success")
-		end
+	if self.b6:onNotice(notice) then return end
+	if (notice.outcome == "minor_benefit" or notice.outcome == "major_benefit")
+		and (notice.attackerUserId == self.deps.player.UserId or notice.targetUserId == self.deps.player.UserId) then
+		local targetPlayer = self.deps.players:GetPlayerByUserId(notice.targetUserId)
+		local targetName = if targetPlayer then targetPlayer.DisplayName else "the neighbour"
+		local winner = if notice.targetUserId == self.deps.player.UserId then "Your child" else targetName .. "'s child"
+		self:feedback("Backfire! " .. winner .. " gained a " .. if notice.outcome == "major_benefit" then "major" else "minor" .. " benefit. Attacker earned 0 Menace.", "success", true)
 	end
 end
 
@@ -191,13 +194,14 @@ function Controller:start()
 		if accumulator < 1 then return end
 		accumulator = 0
 		self.requests:sweep()
-		local now = self.deps.workspace:GetServerTimeNow()
-		self.hud:tick(now)
+			local now = self.deps.workspace:GetServerTimeNow()
+			self.hud:tick(now)
+			self.b6:update()
 		if self.shop.tick then self.shop:tick(now) end
 		if self.store:get().ready then self.shop:setTargets(self.targets:scan()) else self.shop:setTargets({}) end
 		local size = self.root.AbsoluteSize
 		if size.X > 0 and size.Y > 0 then self.hud:responsive(size); self.shop:responsive(size) end
-		if self.feedbackUntil > 0 and os.clock() > self.feedbackUntil then self.feedbackLabel.Visible = false end
+			if not self.feedbackPersistent and self.feedbackUntil > 0 and os.clock() > self.feedbackUntil then self.feedbackLabel.Visible = false end
 	end))
 	-- Missing counterpart services remain visibly loading. No production mocks.
 	task.spawn(function()
@@ -224,8 +228,9 @@ function Controller:destroy()
 	if self.unsubscribe then self.unsubscribe() end
 	for _, connection in ipairs(self.connections) do connection:Disconnect() end
 	table.clear(self.connections)
-	self.requests:destroy()
-	self.targets:destroy()
+		self.requests:destroy()
+		self.b6:destroy()
+		self.targets:destroy()
 	self.hud:destroy()
 	self.shop:destroy()
 	self.store:destroy()
