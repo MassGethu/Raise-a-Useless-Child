@@ -101,3 +101,24 @@ python3 tools/a7/check_release_gate.py . --place-out build/RaiseAUselessChild.rb
 # Standalone place mapping verification
 python3 tools/a7/verify_place.py . build/RaiseAUselessChild.rbxlx
 ```
+
+---
+
+## 7. Live Roblox Studio Play Solo Evidence (Executed via `roblox-mcp`)
+
+- **Test place**: `A7-run/RaiseAUselessChild-A7-Studio-Test.rbxlx` (scratch/test-only composed build using latest tips including `codex/manus-a3` at `2d04191f93aa8962d9d8d9fc60f8cbb3f040e423`; SHA-256 `7c0a7eb4410ea3644b754c078be1c4bcd9774fabe34568c19e3eba822e897250`)
+- **Studio environment**: Roblox Studio on macOS, Play Solo (`Edit` + live `Server` + live `Client` DataModels), volatile Studio default (`[Economy] persistence mode: volatile (Studio default)`).
+- **Console errors / warnings**: **0 errors, 0 warnings** across the entire boot, UI render, purchase, defence, animation, and respawn sequence.
+
+| Live Studio Check | Result | Observed Evidence |
+|---|---|---|
+| Edit-mode Rojo hierarchy | **PASS** | `ReplicatedStorage.Shared` (1 script), `ServerScriptService.GameServer` (41 scripts), `StarterPlayerScripts.GameClient` (16 scripts); total 58 scripts. |
+| Server boot & Neighbourhood | **PASS** | `GameRemotes` (`ActionRequest`, `ActionResult`, `StateUpdate`, `Notice`), `Workspace.Neighbourhood` (`Shop`, `CompetitionArea`, `Plots.Plot01`..`Plot06`, `NPCChildren`). |
+| Plot claim & R15 NPC spawn | **PASS** | Live player (`UserId 3716629855`) claimed `Plot01` (`OwnerUserId`, `PlotId=1`, `PlayerSpawn`, `ChildSpawn`, `Bounds`); `UselessChild` spawned with `PrimaryPart=HumanoidRootPart`, 15 `Motor6D`s, `Animator`. |
+| Client replication & UI render | **PASS** | `UselessChild` replicated to Client (15 `Motor6D`s, `Animator`); `RaiseAUselessChildUI` rendered cleanly with 39 interactive buttons and zero `[UI] ... listener failed` errors; visually verified via Studio `screen_capture`. |
+| Live `ActionRequest` validation | **PASS** | `Sync` -> `OK`; extra field on `Sync` -> `INVALID_REQUEST`; unknown item -> `UNKNOWN_ITEM`; unaffordable `computer` -> `INSUFFICIENT_FUNDS`; `BuyCharge suspicious_candy` -> `UNAVAILABLE`. |
+| Live `BuyItem textbook` & A3 animation | **PASS** | `BuyItem textbook` -> `OK`, Cash `-50` (`145 -> 95`), `ownedItems.textbook=true`, `activeItemId="textbook"`, `activityId="book_eating"`, blue Textbook prop visible in hand, `RightShoulder.C0` actively animating (`motorAnimated=true`). |
+| Replay, ownership & passive income | **PASS** | Replayed `requestId` -> `DUPLICATE`; repeat `BuyItem textbook` -> `ALREADY_OWNED`; live passive income tick `+5 Cash` (`95 -> 100`); `StateUpdate` revisions strictly monotonic. |
+| Live `BuyDefence door_lock` | **PASS** | `BuyDefence door_lock` -> `OK`, `protection.kind="door_lock"` with server-clock `endsAt`. |
+| Live `LoadCharacter()` respawn | **PASS** | Respawned character placed `0.50` studs from `Plot01.PlayerSpawn`; exact same `UselessChild` instance retained. |
+| Two-client local server / Mobile emulator / Live DataStore | **UNAVAILABLE** | `roblox-mcp` executes Play Solo only; true 2-client replication (`Test -> 2 Clients`), Device Emulator mobile touch, and published live DataStore remain owner-run Studio gates. |
