@@ -310,15 +310,8 @@ Config.test = {
 	allowDurableSaves = false,
 }
 
--- One source per timing: Studio uses the short Config.test values, and live
--- servers always use the production cadence from Config.competition.
-local multiplayerTuning = Config.multiplayer :: any
-if (Config.test :: any).shortCompetitions and game:GetService("RunService"):IsStudio() then
-	multiplayerTuning.competitionIntervalSeconds =
-		(Config.test :: any).competitionIntervalSeconds
-	multiplayerTuning.competitionAnnouncementSeconds =
-		(Config.test :: any).announcementSeconds
-end
+-- Environment-specific timing is resolved explicitly by Bootstrap at boot.
+-- Requiring this data module never queries Roblox services.
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -351,6 +344,16 @@ function Config.resolve(overrides: { [string]: any }?): { [string]: any }
 		return deepMerge(Config :: any, {})
 	end
 	return deepMerge(Config :: any, overrides)
+end
+
+-- Returns an environment-specific copy without mutating the shared defaults.
+function Config.forEnvironment(isStudio: boolean): { [string]: any }
+	local resolved: any = Config.resolve(nil)
+	if isStudio and resolved.test.shortCompetitions then
+		resolved.multiplayer.competitionIntervalSeconds = resolved.test.competitionIntervalSeconds
+		resolved.multiplayer.competitionAnnouncementSeconds = resolved.test.announcementSeconds
+	end
+	return resolved
 end
 
 -- Returns the disruption seconds for a sabotage id, clamped to the contract

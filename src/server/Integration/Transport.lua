@@ -54,6 +54,42 @@ local VALID_ACTIONS: { [string]: boolean } = {
 	[ACTION_SABOTAGE] = true,
 }
 
+-- Request validation is the only place that maps a remote action to its
+-- catalog kind. Dispatch still owns target/world checks and service policy.
+local ACTION_KINDS: { [string]: string } = {
+	[ACTION_BUY_ITEM] = "item",
+	[ACTION_BUY_CHARGE] = "sabotage",
+	[ACTION_BUY_DEFENCE] = "defence",
+	[ACTION_SABOTAGE] = "sabotage",
+}
+
+local KNOWN_IDS_BY_KIND: { [string]: { [string]: boolean } } = {
+	item = {
+		textbook = true,
+		smartphone = true,
+		computer = true,
+		toy_car = true,
+		cooking_equipment = true,
+		microphone = true,
+		piggy_bank = true,
+		art_kit = true,
+		dumbbells = true,
+		telescope = true,
+	},
+	sabotage = {
+		suspicious_candy = true,
+		gaming_console = true,
+		drum_kit = true,
+		fake_homework = true,
+		toy_monkey = true,
+	},
+	defence = {
+		door_lock = true,
+		guard_dog = true,
+		shield = true,
+	},
+}
+
 local VALID_CODES: { [string]: boolean } = {
 	OK = true,
 	INVALID_REQUEST = true,
@@ -122,9 +158,21 @@ local DEFAULT_CONFIG = {
 	requestIdMaxLength = 64,
 }
 
+-- These hard ceilings keep a malformed or accidentally oversized server
+-- config from turning request accounting into an unbounded allocation. The
+-- normal values remain configurable below these limits.
+local MAX_RATE_LIMIT_CAPACITY = 10000
+local MAX_RATE_LIMIT_REFILL_PER_SECOND = 10000
+local MAX_DEDUP_ENTRIES = 4096
+
 local MAX_ITEM_ID_LENGTH = 64
 local MAX_NAME_LENGTH = 64
 local MAX_SESSION_ID_LENGTH = 128
+local NOTICE_FIELDS = {
+	Sabotage = {kind=true, attackerUserId=true, targetUserId=true, actorName=true, itemId=true, outcome=true},
+	Defence = {kind=true, attackerUserId=true, targetUserId=true, actorName=true, itemId=true, outcome=true},
+	Competition = {kind=true, eventId=true, itemId=true, winnerUserId=true, winnerName=true, outcome=true},
+}
 
 local function isFiniteNumber(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -147,6 +195,19 @@ end
 
 local function isBoundedString(value: any, maxLength: number): boolean
 	return type(value) == "string" and #value >= 1 and #value <= maxLength
+end
+
+local function isKnownIdForAction(action: string, itemId: string): boolean
+	local kind = ACTION_KINDS[action]
+	if kind == nil then
+		return false
+	end
+	local ids = KNOWN_IDS_BY_KIND[kind]
+	return ids ~= nil and ids[itemId] == true
+end
+
+local function isSnapshotId(value: any): boolean
+	return isBoundedString(value, MAX_ITEM_ID_LENGTH) and string.match(value, "^[a-z][a-z0-9_]*$") ~= nil
 end
 
 local function readPositiveConfig(value: any, fallback: number): number
@@ -182,16 +243,22 @@ local function readConfig(config: any): {
 		}
 	end
 
-	return {
-		rateLimitCapacity = math.max(
-			1,
-			math.floor(readPositiveConfig(section.rateLimitCapacity, DEFAULT_CONFIG.rateLimitCapacity))
-		),
-		rateLimitRefillPerSecond = readNonNegativeConfig(
-			section.rateLimitRefillPerSecond,
-			DEFAULT_CONFIG.rateLimitRefillPerSecond
-		),
-		dedupMaxEntries = math.max(1, math.floor(readPositiveConfig(section.dedupMaxEntries, DEFAULT_CONFIG.dedupMaxEntries))),
+		return {
+			rateLimitCapacity = math.max(
+				1,
+				math.min(
+					MAX_RATE_LIMIT_CAPACITY,
+					math.floor(readPositiveConfig(section.rateLimitCapacity, DEFAULT_CONFIG.rateLimitCapacity))
+				)
+			),
+			rateLimitRefillPerSecond = math.min(
+				MAX_RATE_LIMIT_REFILL_PER_SECOND,
+				readNonNegativeConfig(section.rateLimitRefillPerSecond, DEFAULT_CONFIG.rateLimitRefillPerSecond)
+			),
+				dedupMaxEntries = math.min(
+					MAX_DEDUP_ENTRIES,
+					math.max(1, math.floor(readPositiveConfig(section.dedupMaxEntries, DEFAULT_CONFIG.dedupMaxEntries)))
+				),
 		requestIdMaxLength = math.clamp(
 			math.floor(readPositiveConfig(section.requestIdMaxLength, DEFAULT_CONFIG.requestIdMaxLength)),
 			1,
@@ -200,13 +267,13 @@ local function readConfig(config: any): {
 	}
 end
 
-local function validateRequest(payload: any, requestIdMaxLength: number): any
+local function validateRequest(payload: any, requestIdMaxLength: number): (any, string?)
 	if type(payload) ~= "table" then
 		return nil
 	end
 
 	local requestId = payload.requestId
-	if not isBoundedString(requestId, requestIdMaxLength) then
+	if not isBoundedString(requestId, requestIdMaxLength) or string.find(requestId, "[%c]") ~= nil then
 		return nil
 	end
 
@@ -234,11 +301,15 @@ local function validateRequest(payload: any, requestIdMaxLength: number): any
 		return nil
 	end
 
+	-- Validate the complete payload shape before classifying catalog membership.
+	if action == ACTION_SABOTAGE and not isUserId(payload.targetUserId) then
+		return nil
+	end
+	if not isKnownIdForAction(action, itemId) then
+		return nil, "UNKNOWN_ITEM"
+	end
 	if action == ACTION_SABOTAGE then
 		local targetUserId = payload.targetUserId
-		if not isUserId(targetUserId) then
-			return nil
-		end
 		return {
 			requestId = requestId,
 			action = action,
@@ -270,8 +341,8 @@ local function copyBooleanMap(source: any): { [string]: boolean }
 		return result
 	end
 	for key, value in pairs(source) do
-		if type(key) == "string" and value == true then
-			result[key] = true
+		if isSnapshotId(key) and value == true then
+			result[key :: string] = true
 		end
 	end
 	return result
@@ -283,8 +354,8 @@ local function copyChargeMap(source: any): { [string]: number }
 		return result
 	end
 	for key, value in pairs(source) do
-		if type(key) == "string" and isNonNegativeNumber(value) then
-			result[key] = math.floor(value :: number)
+		if isSnapshotId(key) and isNonNegativeNumber(value) then
+			result[key :: string] = math.floor(value :: number)
 		end
 	end
 	return result
@@ -330,7 +401,7 @@ local function sanitizeProtection(source: any): any
 	if type(source) ~= "table" then
 		return nil
 	end
-	if not isBoundedString(source.kind, MAX_NAME_LENGTH) or not isFiniteNumber(source.endsAt) then
+	if not isSnapshotId(source.kind) or not isFiniteNumber(source.endsAt) then
 		return nil
 	end
 	return {
@@ -378,7 +449,69 @@ local function sanitizeNotice(notice: any): any
 		result.winnerName = notice.winnerName
 	end
 
+	local allowed = NOTICE_FIELDS[kind]
+	for key in pairs(notice) do
+		if type(key) ~= "string" or not allowed[key] then
+			return nil
+		end
+	end
+	-- Notice routing is server-side. A notice without a routable identity must
+	-- never become an accidental broadcast. Competition notices use the event
+	-- identity instead and are intentionally public to ready players.
+	if kind == "Sabotage" then
+		if (result.outcome ~= "disruption" and result.outcome ~= "minor_benefit" and result.outcome ~= "major_benefit" and result.outcome ~= "blocked")
+			or result.attackerUserId == nil
+			or result.targetUserId == nil
+			or result.attackerUserId == result.targetUserId
+			or result.itemId == nil
+			or result.outcome == nil then
+			return nil
+		end
+	elseif kind == "Defence" then
+		if result.targetUserId == nil or result.itemId == nil or result.outcome ~= "blocked" then
+			return nil
+		end
+		if result.attackerUserId ~= nil and result.attackerUserId == result.targetUserId then
+			return nil
+		end
+	elseif kind == "Competition" then
+		if result.eventId == nil or (result.outcome ~= "announced" and result.outcome ~= "resolved") then
+			return nil
+		end
+		if result.winnerName ~= nil and result.winnerUserId == nil then
+			return nil
+		end
+	end
+
 	return result
+end
+
+local function isCurrentNoticeSession(self: any, session: any): boolean
+	if type(session) ~= "table"
+		or session.player == nil
+		or not isUserId(session.userId)
+		or not isBoundedString(session.id, MAX_SESSION_ID_LENGTH)
+		or session.active ~= true
+		or session.ready ~= true then
+		return false
+	end
+	local success, current = pcall(self._deps.getSession, session.player)
+	if not success or type(current) ~= "table" then
+		return false
+	end
+	return current == session
+		and current.player == session.player
+		and current.userId == session.userId
+		and current.id == session.id
+		and current.active == true
+		and current.ready == true
+end
+
+local function noticeAllowsUser(notice: any, userId: number): boolean
+	if notice.kind == "Competition" then
+		return true
+	end
+	return notice.attackerUserId == userId or notice.targetUserId == userId
 end
 
 local function getPlotId(session: any): number?
@@ -421,13 +554,39 @@ function Transport:_connect(signal: any, handler: (...any) -> ()): ()
 	if signal == nil or type(signal.Connect) ~= "function" then
 		return
 	end
+
 	local connect: any = signal.Connect
 	local connection = connect(signal, handler)
-	table.insert(self._connections, connection)
+	if connection ~= nil then
+		table.insert(self._connections, connection)
+	end
+end
+
+-- Roblox permits multiple children with the same Name. FindFirstChild alone
+-- would silently accept an ambiguous contracted remote tree.
+local function findUniqueChild(parent: any, name: string): any
+	if type(parent.GetChildren) == "function" then
+		local found = nil
+		for _, child in ipairs((parent.GetChildren :: any)(parent)) do
+			if child.Name == name then
+				if found ~= nil then
+					error("duplicate GameRemotes child: " .. name, 2)
+				end
+				found = child
+			end
+		end
+		return found
+	end
+	-- Preserve compatibility with minimal injected test parents.
+	return (parent.FindFirstChild :: any)(parent, name)
 end
 
 function Transport:_findOrCreate(parent: any, name: string, className: string): any
-	local existing = parent:FindFirstChild(name)
+	if parent == nil or type(parent.FindFirstChild) ~= "function" then
+		error("Transport remote parent must support FindFirstChild", 2)
+	end
+
+	local existing = findUniqueChild(parent, name)
 	if existing ~= nil then
 		if existing.ClassName ~= className then
 			error(string.format("GameRemotes.%s must be a %s", name, className))
@@ -436,24 +595,62 @@ function Transport:_findOrCreate(parent: any, name: string, className: string): 
 	end
 
 	local instance = self._newInstance(className)
+	if instance == nil then
+		error(string.format("could not create GameRemotes.%s", name))
+	end
 	instance.Name = name
 	instance.Parent = parent
 	return instance
 end
 
 function Transport:_ensureRemotes(): any
+	local names = { "ActionRequest", "ActionResult", "StateUpdate", "Notice" }
+	local function isRemoteEvent(instance: any): boolean
+		if instance == nil then
+			return false
+		end
+		return instance.ClassName == "RemoteEvent"
+	end
+
+	local function validateRemotes(remotes: any): any
+		if type(remotes) ~= "table" then
+			error("Transport remotes must be a table", 2)
+		end
+
+		local seen = {}
+		for _, name in ipairs(names) do
+			local remote = remotes[name]
+			if not isRemoteEvent(remote) then
+				error(string.format("GameRemotes.%s must be a RemoteEvent", name), 2)
+			end
+			if seen[remote] then
+				error(string.format("GameRemotes.%s must be a unique RemoteEvent", name), 2)
+			end
+			seen[remote] = true
+		end
+		return remotes
+	end
+
 	if self._remotes ~= nil then
-		return self._remotes
+		return validateRemotes(self._remotes)
 	end
 
 	local parent = self._deps.remotesParent
-	local folder = parent:FindFirstChild("GameRemotes")
+	if parent == nil or type(parent.FindFirstChild) ~= "function" then
+		error("Transport requires deps.remotesParent with FindFirstChild", 2)
+	end
+	local folder = findUniqueChild(parent, "GameRemotes")
 	if folder == nil then
 		folder = self._newInstance("Folder")
+		if folder == nil then
+			error("could not create ReplicatedStorage.GameRemotes", 2)
+		end
 		folder.Name = "GameRemotes"
 		folder.Parent = parent
-	elseif folder.ClassName ~= "Folder" then
-		error("ReplicatedStorage.GameRemotes must be a Folder")
+	else
+		if folder.ClassName ~= "Folder" then
+			error("ReplicatedStorage.GameRemotes must be a Folder", 2)
+		end
 	end
 
 	local remotes = {
@@ -462,8 +659,8 @@ function Transport:_ensureRemotes(): any
 		StateUpdate = self:_findOrCreate(folder, "StateUpdate", "RemoteEvent"),
 		Notice = self:_findOrCreate(folder, "Notice", "RemoteEvent"),
 	}
-	self._remotes = remotes
-	return remotes
+	self._remotes = validateRemotes(remotes)
+	return self._remotes
 end
 
 function Transport:start(): any
@@ -492,7 +689,7 @@ function Transport:stop(): ()
 		local connectionAny: any = connection
 		if connectionAny ~= nil and type(connectionAny.Disconnect) == "function" then
 			local disconnect: any = connectionAny.Disconnect
-			disconnect(connectionAny)
+			pcall(disconnect, connectionAny)
 		end
 	end
 	self._connections = {}
@@ -556,6 +753,22 @@ function Transport:_getState(session: any): any
 end
 
 function Transport:_consumeToken(state: any): boolean
+	if type(state) ~= "table" then
+		return false
+	end
+
+	local capacity = self._config.rateLimitCapacity
+	if not isFiniteNumber(capacity) or capacity < 1 then
+		capacity = DEFAULT_CONFIG.rateLimitCapacity
+	end
+	capacity = math.min(MAX_RATE_LIMIT_CAPACITY, math.max(1, math.floor(capacity)))
+
+	local refillPerSecond = self._config.rateLimitRefillPerSecond
+	if not isFiniteNumber(refillPerSecond) or refillPerSecond < 0 then
+		refillPerSecond = DEFAULT_CONFIG.rateLimitRefillPerSecond
+	end
+	refillPerSecond = math.min(MAX_RATE_LIMIT_REFILL_PER_SECOND, refillPerSecond)
+
 	local now = self._now()
 	if not isFiniteNumber(now) then
 		now = 0
@@ -563,16 +776,20 @@ function Transport:_consumeToken(state: any): boolean
 	if not isFiniteNumber(state.lastRefill) then
 		state.lastRefill = now
 	end
+	if not isFiniteNumber(state.tokens) then
+		state.tokens = capacity
+	end
+	state.tokens = math.clamp(state.tokens, 0, capacity)
 
 	local elapsed = now - state.lastRefill
 	if elapsed < 0 then
 		elapsed = 0
 	end
 	state.tokens = math.min(
-		self._config.rateLimitCapacity,
-		state.tokens + elapsed * self._config.rateLimitRefillPerSecond
+		capacity,
+		state.tokens + elapsed * refillPerSecond
 	)
-	state.lastRefill = now
+	state.lastRefill = math.max(state.lastRefill, now)
 
 	if state.tokens < 1 then
 		return false
@@ -582,38 +799,24 @@ function Transport:_consumeToken(state: any): boolean
 end
 
 function Transport:_isDuplicate(state: any, requestId: string): boolean
+	if type(state) ~= "table" or type(state.seen) ~= "table" then
+		return false
+	end
+	if type(requestId) ~= "string" or not isBoundedString(requestId, self._config.requestIdMaxLength) then
+		return false
+	end
 	return state.seen[requestId] == true
 end
 
 function Transport:_rememberRequest(state: any, requestId: string): ()
-	if state.seen[requestId] == true then
-		return
-	end
-
-	state.seen[requestId] = true
-	table.insert(state.order, requestId)
-	state.seenCount += 1
-
+	if not isBoundedString(requestId, self._config.requestIdMaxLength) or state.seen[requestId] then return end
 	local maximum = self._config.dedupMaxEntries
-	while state.seenCount > maximum do
-		local oldest = state.order[state.orderHead]
-		state.order[state.orderHead] = nil
-		state.orderHead += 1
-		if oldest ~= nil then
-			state.seen[oldest] = nil
-			state.seenCount -= 1
-		end
-	end
-
-	-- Compact the ring so long sessions do not retain a growing sparse array.
-	if state.orderHead > 256 and state.orderHead * 2 > #state.order then
-		local compacted = {}
-		for index = state.orderHead, #state.order do
-			table.insert(compacted, state.order[index])
-		end
-		state.order = compacted
-		state.orderHead = 1
-	end
+	local slot = state.orderHead
+	local old = state.order[slot]
+	if old then state.seen[old] = nil else state.seenCount += 1 end
+	state.seen[requestId] = true
+	state.order[slot] = requestId
+	state.orderHead = slot % maximum + 1
 end
 
 function Transport:_reply(player: any, requestId: string, ok: boolean, code: string): ()
@@ -653,12 +856,58 @@ function Transport:_resolveTarget(userId: number): any
 			and isUserId(target.userId)
 			and isBoundedString(target.id, MAX_SESSION_ID_LENGTH)
 	end
+	local function readAttribute(instance: any, name: string): (any, boolean)
+		if instance == nil then
+			return nil, false
+		end
+
+		local getter = instance.GetAttribute
+		if type(getter) == "function" then
+			local success, value = pcall(getter, instance, name)
+			if success then
+				return value, value ~= nil
+			end
+		end
+
+		-- Contract doubles commonly use a plain table instead of an Instance.
+		if type(instance) == "table" then
+			local value = instance[name]
+			return value, value ~= nil
+		end
+		return nil, false
+	end
+	local function hasConsistentNpc(target: any): boolean
+		local npc = self._services.npc
+		if type(npc) ~= "table" or type(npc.getChild) ~= "function" then
+			return false
+		end
+
+		local success, child = pcall(npc.getChild, target)
+		if not success then
+			return false
+		end
+		-- A ready target must have a child identified by the server.
+		if child == nil then
+			return false
+		end
+
+		local ownerUserId, hasOwnerUserId = readAttribute(child, "OwnerUserId")
+		if not hasOwnerUserId or ownerUserId ~= target.userId then
+			return false
+		end
+		local targetPlotId = getPlotId(target)
+		local childPlotId, hasPlotId = readAttribute(child, "PlotId")
+		if not hasPlotId or targetPlotId == nil or childPlotId ~= targetPlotId then
+			return false
+		end
+		return true
+	end
 
 	local target: any = nil
 
 	if type(self._deps.getSessionByUserId) == "function" then
 		local success, found = pcall(self._deps.getSessionByUserId, userId)
-		if success and isUsable(found) then
+		if success and isUsable(found) and found.userId == userId and hasConsistentNpc(found) then
 			target = found
 		end
 	end
@@ -667,7 +916,7 @@ function Transport:_resolveTarget(userId: number): any
 		local success, sessions = pcall(self._deps.getReadySessions)
 		if success and type(sessions) == "table" then
 			for _, candidate in ipairs(sessions) do
-				if isUsable(candidate) and (candidate :: any).userId == userId then
+				if isUsable(candidate) and (candidate :: any).userId == userId and hasConsistentNpc(candidate) then
 					target = candidate
 					break
 				end
@@ -683,13 +932,28 @@ end
 
 function Transport:_readPublic(session: any): any
 	if type(self._services.economy) ~= "table" or type(self._services.economy.getPublic) ~= "function" then
-		return {}
+		return {
+			cash = 0,
+			menace = 0,
+			ownedItems = {},
+			sabotageCharges = {},
+		}
 	end
 	local success, public = pcall(self._services.economy.getPublic, session)
 	if not success or type(public) ~= "table" then
-		return {}
+		return {
+			cash = 0,
+			menace = 0,
+			ownedItems = {},
+			sabotageCharges = {},
+		}
 	end
-	return public
+	return {
+		cash = isNonNegativeNumber(public.cash) and public.cash or 0,
+		menace = isNonNegativeNumber(public.menace) and public.menace or 0,
+		ownedItems = copyBooleanMap(public.ownedItems),
+		sabotageCharges = copyChargeMap(public.sabotageCharges),
+	}
 end
 
 function Transport:_readProgress(session: any): any
@@ -700,7 +964,11 @@ function Transport:_readProgress(session: any): any
 	if not success or type(progress) ~= "table" then
 		return {}
 	end
-	return progress
+	local result = {}
+	if isSnapshotId(progress.activeItemId) then
+		result.activeItemId = progress.activeItemId
+	end
+	return result
 end
 
 function Transport:_readNpcState(session: any): any
@@ -711,7 +979,12 @@ function Transport:_readNpcState(session: any): any
 	if not success or type(state) ~= "table" then
 		return nil
 	end
-	return state
+	if not isSnapshotId(state.activityId) then
+		return nil
+	end
+	return {
+		activityId = state.activityId,
+	}
 end
 
 function Transport:_readProtection(session: any): any
@@ -769,10 +1042,10 @@ function Transport:_buildSnapshot(session: any): any
 	local snapshot: any = {
 		revision = revision,
 		ready = true,
-		cash = isNonNegativeNumber(public.cash) and public.cash or 0,
-		menace = isNonNegativeNumber(public.menace) and public.menace or 0,
-		ownedItems = copyBooleanMap(public.ownedItems),
-		sabotageCharges = copyChargeMap(public.sabotageCharges),
+		cash = public.cash,
+		menace = public.menace,
+		ownedItems = public.ownedItems,
+		sabotageCharges = public.sabotageCharges,
 		competition = self:_readCompetition(),
 	}
 
@@ -783,7 +1056,7 @@ function Transport:_buildSnapshot(session: any): any
 	if npcState ~= nil and isBoundedString(npcState.activityId, MAX_NAME_LENGTH) then
 		snapshot.activityId = npcState.activityId
 	end
-	if isBoundedString(progress.activeItemId, MAX_ITEM_ID_LENGTH) then
+	if isSnapshotId(progress.activeItemId) then
 		snapshot.activeItemId = progress.activeItemId
 	end
 	local protection = self:_readProtection(session)
@@ -795,7 +1068,17 @@ function Transport:_buildSnapshot(session: any): any
 end
 
 function Transport:sendSnapshot(session: any): any
-	local snapshot = self:_buildSnapshot(session)
+	if type(session) ~= "table" or not session.active or self:_lookupSession(session.player) ~= session then
+		return nil
+	end
+	local state = self:_getState(session)
+	-- A getter can expire protection and publish synchronously. The in-flight
+	-- snapshot already reads that new state. Do not emit a nested revision.
+	if state.sending then return nil end
+	state.sending = true
+	local built, snapshot = pcall(self._buildSnapshot, self, session)
+	state.sending = nil
+	if not built then self._warn("Snapshot read failed"); return nil end
 	local remotes = self._remotes
 	local player = session.player
 	if remotes ~= nil and remotes.StateUpdate ~= nil and player ~= nil then
@@ -823,14 +1106,11 @@ function Transport:publish(session: any): ()
 end
 
 function Transport:sendNotice(session: any, notice: any): boolean
-	if type(session) ~= "table" or session.player == nil then
-		return false
-	end
-	if session.active ~= true then
-		return false
-	end
 	local payload = sanitizeNotice(notice)
-	if payload == nil then
+	if payload == nil or not isCurrentNoticeSession(self, session) then
+		return false
+	end
+	if not noticeAllowsUser(payload, session.userId) then
 		return false
 	end
 	local remotes = self._remotes
@@ -844,16 +1124,8 @@ function Transport:sendNotice(session: any, notice: any): boolean
 end
 
 function Transport:notify(session: any, notice: any): ()
-	if type(session) ~= "table" then
-		return
-	end
-	if type(self._deps.notify) == "function" then
-		local success, message = pcall(self._deps.notify, session, notice)
-		if not success then
-			self._warn("Transport notify callback failed: " .. tostring(message))
-		end
-		return
-	end
+	-- v1 directs ONE message to this session. Multiplayer selects recipients
+	-- and supplies different names and item IDs on each side of a block.
 	self:sendNotice(session, notice)
 end
 
@@ -862,15 +1134,23 @@ function Transport:_route(session: any, request: any, target: any): (boolean, st
 	local action = request.action
 	local callService: any = self._callService
 
+	if action == ACTION_SYNC then
+		self:sendSnapshot(session)
+		return true, "OK"
+	end
+
 	if action == ACTION_BUY_ITEM then
 		local ok, code = callService(self, services.economy, "buyItem", session, request.itemId)
 		if ok then
 			-- Integration equips after a successful purchase or restore.
-			if type(services.npc) == "table" and type(services.npc.equip) == "function" then
-				local equipped, message = pcall(services.npc.equip, session, request.itemId)
-				if not equipped then
-					self._warn("Transport item equip failed: " .. tostring(message))
-				end
+			-- NPC.equip is a void API in frozen v1; warn only if missing, throwing, or explicit false.
+			local npc = services.npc
+			local equipped, equipResult = false, "UNAVAILABLE"
+			if type(npc) == "table" and type(npc.equip) == "function" then
+				equipped, equipResult = pcall(npc.equip, session, request.itemId)
+			end
+			if not equipped or equipResult == false then
+				self._warn("Transport item equip failed: " .. tostring(equipResult))
 			end
 			self:publish(session)
 		end
@@ -914,10 +1194,10 @@ end
 -- Requests that arrive before Lifecycle has a session for the player. Only
 -- Sync is served: it returns the zeroed v1 snapshot.
 function Transport:_handlePreSession(player: any, payload: any, requestId: string): ()
-	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+	if player == nil then
 		return
 	end
-	local pre = self._preStates[player]
+	local pre: any = self._preStates[player]
 	if pre == nil then
 		pre = {
 			revision = 0,
@@ -930,9 +1210,9 @@ function Transport:_handlePreSession(player: any, payload: any, requestId: strin
 		self:_reply(player, requestId, false, "RATE_LIMITED")
 		return
 	end
-	local request = validateRequest(payload, self._config.requestIdMaxLength)
+	local request, rejection = validateRequest(payload, self._config.requestIdMaxLength)
 	if request == nil then
-		self:_reply(player, requestId, false, "INVALID_REQUEST")
+		self:_reply(player, requestId, false, rejection or "INVALID_REQUEST")
 		return
 	end
 	if request.action ~= ACTION_SYNC then
@@ -967,9 +1247,9 @@ function Transport:_handleRequest(player: any, payload: any, requestId: string):
 		return
 	end
 
-	local request = validateRequest(payload, self._config.requestIdMaxLength)
+	local request, rejection = validateRequest(payload, self._config.requestIdMaxLength)
 	if request == nil then
-		self:_reply(player, requestId, false, "INVALID_REQUEST")
+		self:_reply(player, requestId, false, rejection or "INVALID_REQUEST")
 		return
 	end
 
@@ -984,6 +1264,11 @@ function Transport:_handleRequest(player: any, payload: any, requestId: string):
 		return
 	end
 
+	if self:_isDuplicate(state, request.requestId) then
+		self:_reply(player, requestId, false, "DUPLICATE")
+		return
+	end
+
 	local target = nil
 	if request.action == ACTION_SABOTAGE then
 		target = self:_resolveTarget(request.targetUserId)
@@ -993,10 +1278,6 @@ function Transport:_handleRequest(player: any, payload: any, requestId: string):
 		end
 	end
 
-	if self:_isDuplicate(state, request.requestId) then
-		self:_reply(player, requestId, false, "DUPLICATE")
-		return
-	end
 	self:_rememberRequest(state, request.requestId)
 
 	local ok, code = self:_route(session, request, target)
@@ -1023,10 +1304,12 @@ function Transport:onLeave(player: any): ()
 		return
 	end
 	self._preStates[player] = nil
-	local userId = player.UserId
 	for key, state in pairs(self._states) do
 		local stateAny: any = state
-		if stateAny.player == player or (userId ~= nil and stateAny.userId == userId) then
+		-- Player identity is the lifecycle boundary. Do not clear a newer
+		-- session that happens to reuse the same UserId in a contract test or
+		-- during a fast leave/rejoin transition.
+		if stateAny.player == player then
 			self._states[key] = nil
 		end
 	end
