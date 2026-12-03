@@ -62,7 +62,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 
 	if not UserInputService.TouchEnabled then
 		local hint = Util.label({
-			Text = "E  Shop    F  Sabotage    Esc  Close",
+			Text = "E  Shop    F  Sabotage    Q  Close",
 			Font = Theme.Fonts.body,
 			TextSize = Theme.Text.small,
 			TextColor3 = Theme.Colors.faint,

@@ -29,7 +29,7 @@ Config.AttackerCooldown = 15
 Config.Keybinds = table.freeze({
 	shop = Enum.KeyCode.E,
 	sabotage = Enum.KeyCode.F,
-	close = Enum.KeyCode.Escape,
+	close = Enum.KeyCode.Q,
 })
 
 return table.freeze(Config)
