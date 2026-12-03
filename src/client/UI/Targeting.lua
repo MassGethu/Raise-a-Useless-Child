@@ -147,6 +147,7 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 
 	store:subscribe(function()
 		self:refreshChips()
+		self:refreshConfirm()
 	end)
 	self:startLoop()
 	self:bindWorldClicks()
@@ -317,6 +318,8 @@ function Targeting:refreshConfirm()
 		self.confirm.Text = "Pick a target"
 	elseif not self.selectedItemId then
 		self.confirm.Text = "Pick a trick"
+	elseif self.selectedItemId ~= Config.StarterSabotageId and self.store:charges(self.selectedItemId) <= 0 then
+		self.confirm.Text = "No charges left. Buy one in the shop."
 	else
 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
 		enabled = true
@@ -496,6 +499,10 @@ function Targeting:send()
 	end
 	if os.clock() < self.cooldownUntil then
 		self:setStatus("Wait for the cooldown to finish.", "warn")
+		return
+	end
+	if itemId ~= Config.StarterSabotageId and self.store:charges(itemId) <= 0 then
+		self:refreshConfirm()
 		return
 	end
 	self.net:request("Sabotage", { itemId = itemId, targetUserId = targetUserId }, function(ok, code)
