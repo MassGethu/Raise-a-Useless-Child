@@ -458,10 +458,31 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 			return false, "UNKNOWN_ITEM"
 		end
 
-	local inRange, rangeCode = self:_inRange(session, targetSession)
-	if not inRange then
-		return false, rangeCode
+		self._inFlightByUserId[session.userId] = true
+		self._inFlightByUserId[targetSession.userId] = true
+		local runOk, ok, code = pcall(
+			self._attemptFenced,
+			self,
+			session,
+			targetSession,
+			sabotageId,
+			attackerState,
+			now
+		)
+		self._inFlightByUserId[session.userId] = nil
+		self._inFlightByUserId[targetSession.userId] = nil
+		if not runOk then
+			warnMessage("attempt failed unexpectedly: " .. tostring(ok))
+			return false, "UNAVAILABLE"
+		end
+		return ok, code
 	end
+
+	function Runtime:_attemptFenced(session, targetSession, sabotageId, attackerState, now)
+		local inRange, rangeCode = self:_inRange(session, targetSession)
+		if not inRange then
+			return false, rangeCode
+		end
 
 	local targetState = self:_ensureSessionState(targetSession, now, self._serverTime())
 	self:_expireState(session, attackerState, now)
@@ -521,19 +542,16 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 		end
 
 		-- Fence both attacker and target across the atomic Economy commit to
-		-- reject overlapping reentrant attempts.
-		self._inFlightByUserId[session.userId] = true
-		self._inFlightByUserId[targetSession.userId] = true
-		local callOk, committed, commitCode, newBaseValue = pcall(
-			self._deps.economy.commitSabotage,
-			session,
-			targetSession,
-			plan
-		)
-		self._inFlightByUserId[session.userId] = nil
-		self._inFlightByUserId[targetSession.userId] = nil
+			-- Settle atomically via Economy.commitSabotage (attacker and target are
+			-- already fenced by Runtime:attempt).
+			local callOk, committed, commitCode, newBaseValue = pcall(
+				self._deps.economy.commitSabotage,
+				session,
+				targetSession,
+				plan
+			)
 
-		if not callOk then
+			if not callOk then
 			warnMessage("commitSabotage threw: " .. tostring(committed))
 			return false, "UNAVAILABLE"
 		end
