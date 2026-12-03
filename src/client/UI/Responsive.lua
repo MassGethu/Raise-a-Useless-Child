@@ -25,7 +25,9 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
 	 if not hud then return end
 	 local compact=w<1000
  local cw=if portrait then (w-24)/2 else math.min(148,(w-32)/6)
- hud.root.Position=UDim2.fromOffset(0,8)
+ -- DeviceSafeInsets avoids hardware cutouts, not Roblox's CoreGui buttons.
+ local coreInset=game:GetService("GuiService"):GetGuiInset()
+ hud.root.Position=UDim2.fromOffset(0,8+coreInset.Y)
 	 local cash,menace,activity=hud.cashValue.Parent,hud.menaceValue.Parent,hud.activityValue.Parent
 	 box(cash,8,0,cw,54);box(menace,16+cw,0,cw,54)
 	 panelText(cash,cw,54);panelText(menace,cw,54)
@@ -49,7 +51,7 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  hud.destination.AnchorPoint=Vector2.new(.5,0);hud.destination.Position=UDim2.new(.5,0,0,if portrait then 334 else 146);hud.destination.Size=UDim2.fromOffset(math.min(w-16,500),62)
  hud.destinationText.Size=UDim2.new(1,-24,1,0);text(hud.destinationText,15)
  -- Leave the bottom corners for Roblox movement and jump controls.
- controls.bar.Size=UDim2.fromOffset(0,48);controls.bar.Position=UDim2.new(.5,0,1,if portrait then -190 else -112)
+ controls.bar.Size=UDim2.fromOffset(0,48);controls.bar.Position=UDim2.new(.5,0,1,if portrait then -190 elseif shortLandscape then -56 else -112)
  controls.shopButton.Text="SHOP";controls.targetButton.Text="SABOTAGE"
  controls.shopButton.Size=UDim2.fromOffset(math.min(158,(w-40)/2),48)
  controls.targetButton.Size=UDim2.fromOffset(math.min(174,(w-40)/2),48)
@@ -60,7 +62,7 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  local pw,ph=math.min(w-16,960),math.min(h-20,620)
  shop.panel.AnchorPoint=Vector2.new(.5,.5);shop.panel.Position=UDim2.fromScale(.5,.5);shop.panel.Size=UDim2.fromOffset(pw,ph);shop.panelScale.Scale=1
 	 for _,o in shop.panel:GetChildren() do
-	  if o:IsA("TextLabel") and o.Text=="SHOP" then box(o,16,12,120,30);text(o,24)
+	  if o:IsA("TextLabel") and o.Text=="SHOP" then box(o,if shortLandscape then 168 else 16,12,120,30);text(o,24)
 	  elseif o:IsA("TextLabel") and string.find(o.Text,"Spend Cash",1,true) then o.Visible=pw>=700 and not shortLandscape end
 	  if o:IsA("TextButton") and o.Text=="X" then box(o,pw-58,10,44,44);text(o,20) end
 	 end
@@ -86,17 +88,17 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  -- Targeting keeps selectable rows, trick chips and confirmation at real touch size.
 	 local tw,th=math.min(w-16,480),math.min(h-20,610)
 	 targeting.panel.AnchorPoint=Vector2.new(.5,.5);targeting.panel.Position=UDim2.fromScale(.5,.5);targeting.panel.Size=UDim2.fromOffset(tw,th);targeting.panelScale.Scale=1
-	 local targetH=if shortLandscape then 64 else math.clamp(th*.26,64,156)
-	 box(targeting.targetScroll,12,90,tw-24,targetH)
-	 local trickY=98+targetH
-	 box(targeting.itemScroll,12,trickY+22,tw-24,math.max(56,th-trickY-134))
- box(targeting.status,12,th-108,tw-24,36);text(targeting.status,13)
- box(targeting.confirm,12,th-64,tw-24,52);text(targeting.confirm,14)
+	 local targetH=if shortLandscape then 56 else math.clamp(th*.26,64,156)
+	 box(targeting.targetScroll,12,if shortLandscape then 48 else 90,tw-24,targetH)
+	 local trickY=if shortLandscape then 112 else 98+targetH
+	 box(targeting.itemScroll,12,trickY+22,tw-24,if shortLandscape then math.max(44,th-210) else math.max(56,th-trickY-134))
+ box(targeting.status,12,if shortLandscape then th-76 else th-108,tw-24,if shortLandscape then 16 else 36);text(targeting.status,if shortLandscape then 11 else 13)
+ box(targeting.confirm,12,if shortLandscape then th-58 else th-64,tw-24,if shortLandscape then 46 else 52);text(targeting.confirm,14)
  for _,o in targeting.panel:GetChildren() do
   if o:IsA("TextButton") and o.Text=="X" then box(o,tw-56,10,44,44);text(o,20)
-  elseif o:IsA("TextLabel") and o.Text=="SABOTAGE" then box(o,12,12,tw-80,30);text(o,23)
+  elseif o:IsA("TextLabel") and o.Text=="SABOTAGE" then box(o,if shortLandscape then 64 else 12,12,tw-80,30);text(o,23)
   elseif o:IsA("TextLabel") and o.Text=="TRICK" then box(o,12,trickY,tw-24,18);text(o,11)
-  elseif o:IsA("TextLabel") and string.find(o.Text,"Pick a neighbour",1,true) then box(o,12,50,tw-24,32);text(o,13) end
+  elseif o:IsA("TextLabel") and string.find(o.Text,"Pick a neighbour",1,true) then o.Visible=not shortLandscape;box(o,12,50,tw-24,32);text(o,13) end
  end
  local chipGrid=targeting.itemScroll:FindFirstChildOfClass("UIGridLayout");chipGrid.CellSize=UDim2.fromOffset(math.floor((tw-40)/2),60)
  for _,chip in targeting.chips do chip.name.Size=UDim2.new(1,-16,0,22);text(chip.name,12);chip.count.Size=UDim2.new(1,-16,0,18);text(chip.count,12) end
