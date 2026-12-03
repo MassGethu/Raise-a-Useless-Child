@@ -13,7 +13,15 @@ The combined code passed the contract audit, Rojo build, 64 Luau compilations, B
 3. Run a six-client claim/reclaim smoke and both competitions where resources allow. Check durable saves and stale-write protection only in the owner's designated test experience. Label any unavailable case and its blocker.
 4. Fix server and integration regressions discovered in these checks. Coordinate any UI/World changes with B. Rerun affected cases. Review the differences from main's older UI commit with B before later promotion. Deliver exact source tip, build, test log and a merge recommendation with remaining release gates.
 
+### Central park art pass
+
+Build the central park in parallel with B's six houses and Toys. Use the [approved town image](../main-map-reference.png) for park composition and the [Studio art benchmark](../visual-benchmark/README.md) for the level of detail. Keep the park inside its current footprint. Make the fountain the centrepiece, give the playground real slide and swing silhouettes, and refine the pond bridge, pavilion, small stage, paths and planting. Keep connectors to the existing sidewalks, the bridge bypass and sightlines from the surrounding lots and shops.
+
+Your World edits are limited to `src/server/World/Park.lua` and any new park-only modules or model files under `src/server/World/ParkAssets/`. Preserve `Park.build(parent)` and the `Workspace.Neighbourhood.Park` identity. Coordinate with B before any change to shared helpers, roads, terrain or adjacent entrances. Use primitives or verified, permitted assets. Keep the unverified park GLBs out. Submit the park as a separate small commit from server fixes. Capture one ground-level shot and one aerial shot, then walk across the bridge and its alternate route in Studio.
+
 ## Original work packet
+
+Use the current follow-up scope and ownership above if an older assignment below differs.
 
 Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
 

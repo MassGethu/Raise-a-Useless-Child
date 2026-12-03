@@ -29,7 +29,13 @@ Use the [approved aerial reference](../main-map-reference.png) for the town comp
 3. Test portrait and short landscape with touch or reliable device-simulator pointer input. Record actual activation for Toys, Safehome, Pranks, target selection, defence and event views. Check stale targeting and muted notice readability on both clients with A. Treat programmatic focus and MoveTo checks as separate evidence.
 4. Wire approved Roblox audio IDs if supplied and confirm playback and mute in the exact test experience. Keep missing IDs as silent fallback and report permissions or upload blockers. Use the asset shortlist and keep unverified park GLBs out. Send A small reviewed World or UI commits, PNG captures and the remaining limitations.
 
+### Parallel World boundary
+
+Focus your art pass on all six homes and Toys. Person A owns the central park this round, including `src/server/World/Park.lua` and new park-only files under `src/server/World/ParkAssets/`. Keep your edits out of those paths. Preserve the road and sidewalk connections at the park boundary. Agree with A before moving any shared crossing or approach. Keep the screenshots and gameplay checks from your own assignment.
+
 ## Original work packet
+
+Use the current follow-up scope and ownership above if an older assignment below differs.
 
 Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
 

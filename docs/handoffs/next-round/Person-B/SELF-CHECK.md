@@ -21,3 +21,5 @@
 - From a new spawn, open Toys, buy the textbook, locate a rival, try starter sabotage, buy a defence, and read the school or arcade result. Repeat while the target moves out of range and while sound is muted.
 - On both clients check blocked, disruptive and beneficial notices, exactly one audible cue per accepted outcome, and clear name/beneficiary wording. Distinguish an approved sound that plays from an ID still pending.
 - Report the exact candidate, Studio preset, timing, captures, expected and actual behavior and which checks used mocks or remain pending.
+
+- Coordinate the final sidewalk tie-ins with A. Verify routes to and around the park on the shared candidate while keeping your patch scoped to your assigned areas.
