@@ -188,19 +188,15 @@ function PondAndBridge.build(park: Model, centre: Vector3): Model
 	addDuck(pond, centre + Vector3.new(-8.1, 0.76, 3.5), 18)
 
 	-- Arched timber footbridge along MainWalk (X = 21).
-	addBridge(pond, centre.X, centre.Z)
+		addBridge(pond, centre.X, centre.Z)
 
-	-- Level alternate bypass routes around both sides of the pond so nobody has to cross the bridge.
-	-- East bypass runs straight from CrossWalk (Z=4) to the south edge (Z=35.5) cleanly clear of Polish bench at (47, 33).
-	P.part(park, "PondAltRouteEast", Vector3.new(7.2, 0.18, 32), CFrame.new(39.2, 0.74, 19.8), PATH, Enum.Material.Concrete, nil, true)
-	-- West bypass runs along X = 1.5 from Z = 13..35.5 and angles cleanly around Polish tree at (3, 10) to meet CrossWalk.
-	P.part(park, "PondAltRouteWest", Vector3.new(6.6, 0.18, 23.5), CFrame.new(1.5, 0.74, 24.0), PATH, Enum.Material.Concrete, nil, true)
-	P.part(park, "PondAltRouteWestConnector", Vector3.new(6.6, 0.18, 12.5), CFrame.new(5.5, 0.74, 9.2) * CFrame.Angles(0, math.rad(-26), 0), PATH, Enum.Material.Concrete, nil, true)
-	-- Southern level promenade connecting West bypass -> MainWalk -> East bypass along Z = 34.2.
-	P.part(park, "PondSouthPromenade", Vector3.new(44.5, 0.18, 5.2), CFrame.new(20.4, 0.75, 34.2), PATH, Enum.Material.Concrete, nil, true)
-	P.part(park, "PondSouthBorder", Vector3.new(45.2, 0.14, 5.8), CFrame.new(20.4, 0.71, 34.2), PATH_BORDER, Enum.Material.Cobblestone, nil, false)
+		-- Clean stone approach spurs connecting the arched footbridge north to CrossWalk (Z=4)
+		-- and south to the park PerimeterWalk (Z=34.4), while MainWalk (X=21) remains an open bypass.
+		P.part(park, "PondBridgeNorthSpur", Vector3.new(6.8, 0.16, 7.6), CFrame.new(centre.X, 0.69, centre.Z - 12.8), PATH, Enum.Material.Concrete, nil, true)
+		P.part(park, "PondBridgeSouthSpur", Vector3.new(6.8, 0.16, 6.2), CFrame.new(centre.X, 0.69, centre.Z + 12.0), PATH, Enum.Material.Concrete, nil, true)
+		P.part(park, "PondBridgeSpurBorder", Vector3.new(7.4, 0.13, 7.8), CFrame.new(centre.X, 0.66, centre.Z - 12.8), PATH_BORDER, Enum.Material.Cobblestone, nil, false)
 
-	return pond
+		return pond
 end
 
 return PondAndBridge

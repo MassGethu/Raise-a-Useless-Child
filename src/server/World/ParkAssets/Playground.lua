@@ -135,25 +135,26 @@ local function addSandbox(playground: Model, origin: Vector3)
 end
 
 function Playground.build(park: Model, centre: Vector3): Model
-	local playground = P.model(park, "Playground")
-	local matW = 29
-	local matD = 20
+		local playground = P.model(park, "Playground")
+		local matW = 27
+		local matD = 18
 
-	-- Warm mulch/sand safety surfacing framed by low rounded timber borders (with west entry opening to East bypass).
-	P.part(playground, "SafetyMat", Vector3.new(matW, 0.24, matD), CFrame.new(centre + Vector3.new(0, 0.72, 0)), MULCH, Enum.Material.Sand, nil, true)
-	P.part(playground, "BorderNorth", Vector3.new(matW + 0.8, 0.45, 0.55), CFrame.new(centre + Vector3.new(0, 0.9, -matD * 0.5)), WOOD_FRAME, Enum.Material.Wood, nil, true)
-	P.part(playground, "BorderSouth", Vector3.new(matW + 0.8, 0.45, 0.55), CFrame.new(centre + Vector3.new(0, 0.9, matD * 0.5)), WOOD_FRAME, Enum.Material.Wood, nil, true)
-	P.part(playground, "BorderEast", Vector3.new(0.55, 0.45, matD + 0.8), CFrame.new(centre + Vector3.new(matW * 0.5, 0.9, 0)), WOOD_FRAME, Enum.Material.Wood, nil, true)
-	-- West border leaves an 8-stud clear entrance gap in the middle for easy R15 access.
-	P.part(playground, "BorderWestNorth", Vector3.new(0.55, 0.45, 6.2), CFrame.new(centre + Vector3.new(-matW * 0.5, 0.9, -7.0)), WOOD_FRAME, Enum.Material.Wood, nil, true)
-	P.part(playground, "BorderWestSouth", Vector3.new(0.55, 0.45, 6.2), CFrame.new(centre + Vector3.new(-matW * 0.5, 0.9, 7.0)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		-- Warm mulch/sand safety surfacing framed by low rounded timber borders (with east entry opening toward MainWalk).
+		P.part(playground, "SafetyMat", Vector3.new(matW, 0.24, matD), CFrame.new(centre + Vector3.new(0, 0.72, 0)), MULCH, Enum.Material.Sand, nil, true)
+		P.part(playground, "BorderNorth", Vector3.new(matW + 0.8, 0.45, 0.55), CFrame.new(centre + Vector3.new(0, 0.9, -matD * 0.5)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		P.part(playground, "BorderSouth", Vector3.new(matW + 0.8, 0.45, 0.55), CFrame.new(centre + Vector3.new(0, 0.9, matD * 0.5)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		P.part(playground, "BorderWest", Vector3.new(0.55, 0.45, matD + 0.8), CFrame.new(centre + Vector3.new(-matW * 0.5, 0.9, 0)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		-- East border leaves a 7-stud clear entrance gap facing MainWalk for easy R15 access.
+		P.part(playground, "BorderEastNorth", Vector3.new(0.55, 0.45, 5.6), CFrame.new(centre + Vector3.new(matW * 0.5, 0.9, -6.2)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		P.part(playground, "BorderEastSouth", Vector3.new(0.55, 0.45, 5.6), CFrame.new(centre + Vector3.new(matW * 0.5, 0.9, 6.2)), WOOD_FRAME, Enum.Material.Wood, nil, true)
+		P.part(playground, "EntrySpur", Vector3.new(6.2, 0.16, 4.4), CFrame.new(centre + Vector3.new(matW * 0.5 + 2.9, 0.69, 0)), Color3.fromRGB(232, 217, 183), Enum.Material.Concrete, nil, true)
 
-	addSlideTower(playground, centre + Vector3.new(-7.5, 0, -3.5))
-	addSwingSet(playground, centre + Vector3.new(6.8, 0, 2.5))
-	addSeesaw(playground, centre + Vector3.new(6.5, 0, -6.2))
-	addSandbox(playground, centre + Vector3.new(-0.8, 0, 6.2))
+		addSlideTower(playground, centre + Vector3.new(-7.2, 0, -3.2))
+		addSwingSet(playground, centre + Vector3.new(6.0, 0, 2.2))
+		addSeesaw(playground, centre + Vector3.new(5.8, 0, -5.6))
+		addSandbox(playground, centre + Vector3.new(-1.0, 0, 5.4))
 
-	return playground
+		return playground
 end
 
 return Playground

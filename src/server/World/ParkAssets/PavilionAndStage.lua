@@ -39,9 +39,9 @@ function PavilionAndStage.buildPavilion(park: Model, centre: Vector3): Model
 	local padD = 10.6
 
 	-- Stone patio base + walkway spur connecting east toward MainWalk.
-	P.part(pavilion, "PatioBorder", Vector3.new(padW + 0.8, 0.2, padD + 0.8), CFrame.new(centre + Vector3.new(0, 0.68, 0)), STONE_PLINTH, Enum.Material.Cobblestone, nil, true)
-	P.part(pavilion, "PatioFloor", Vector3.new(padW, 0.22, padD), CFrame.new(centre + Vector3.new(0, 0.72, 0)), STONE_PATIO, Enum.Material.Concrete, nil, true)
-	P.part(pavilion, "PatioSpur", Vector3.new(7.4, 0.18, 4.4), CFrame.new(centre + Vector3.new(padW * 0.5 + 3.4, 0.73, 0)), STONE_PATIO, Enum.Material.Concrete, nil, true)
+		P.part(pavilion, "PatioBorder", Vector3.new(padW + 0.8, 0.2, padD + 0.8), CFrame.new(centre + Vector3.new(0, 0.68, 0)), STONE_PLINTH, Enum.Material.Cobblestone, nil, true)
+		P.part(pavilion, "PatioFloor", Vector3.new(padW, 0.22, padD), CFrame.new(centre + Vector3.new(0, 0.72, 0)), STONE_PATIO, Enum.Material.Concrete, nil, true)
+		P.part(pavilion, "PatioSpur", Vector3.new(11.8, 0.18, 4.4), CFrame.new(centre + Vector3.new(padW * 0.5 + 5.7, 0.69, 0)), STONE_PATIO, Enum.Material.Concrete, nil, true)
 
 	-- Six stone plinths, dark timber posts, and angled knee braces.
 	local postXs = { -6.4, 0, 6.4 }
