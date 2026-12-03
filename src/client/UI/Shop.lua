@@ -51,9 +51,8 @@ function Shop.new(parent: Instance, ctx: any): any
 end
 function Shop:focusFirst()
 	if not self.isOpen then return end
-	for _, object in ipairs(self.hosts[self.tab]:GetDescendants()) do
-		if visibleButton(object, self.hosts[self.tab]) then self.gui.SelectedObject = object; return end
-	end
+	-- Focusing a card's lower button makes Roblox scroll its title/cost out of
+	-- view on short phone screens. Start at the tab; navigation can enter cards.
 	self.gui.SelectedObject = self.buttons[self.tab]
 end
 function Shop:update(snapshot: any, pending: any)
@@ -73,6 +72,7 @@ function Shop:responsive(viewport: Vector2)
 			local scroll = host:FindFirstChildWhichIsA("ScrollingFrame", true)
 			if scroll then scroll.CanvasPosition = Vector2.zero end
 		end
+		if self.isOpen then self:focusFirst() end
 		self.lastViewport = viewport
 	end
 	self.modal.Size = self.ctx.theme.modalSizing(viewport)
