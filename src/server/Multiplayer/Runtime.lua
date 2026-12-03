@@ -466,27 +466,35 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 		end
 
 		self._inFlightByUserId[session.userId] = true
-		self._inFlightByUserId[targetSession.userId] = true
-		local runOk, ok, code = pcall(
-			self._attemptFenced,
-			self,
-			session,
-			targetSession,
-			sabotageId,
-			attackerState,
-			now
-		)
-		self._inFlightByUserId[session.userId] = nil
-		self._inFlightByUserId[targetSession.userId] = nil
-		if not runOk then
-			warnMessage("attempt failed unexpectedly: " .. tostring(ok))
-			return false, "UNAVAILABLE"
+			self._inFlightByUserId[targetSession.userId] = true
+			local committed = false
+			local runOk, ok, code = pcall(
+				self._attemptFenced,
+				self,
+				session,
+				targetSession,
+				sabotageId,
+				attackerState,
+				now,
+				function()
+					committed = true
+				end
+			)
+			self._inFlightByUserId[session.userId] = nil
+			self._inFlightByUserId[targetSession.userId] = nil
+			if not runOk then
+				if committed then
+					warnMessage("attempt post-commit fault: " .. tostring(ok))
+					return true, "OK"
+				end
+				warnMessage("attempt pre-commit fault: " .. tostring(ok))
+				return false, "UNAVAILABLE"
+			end
+			return ok, code
 		end
-		return ok, code
-	end
 
-	function Runtime:_attemptFenced(session, targetSession, sabotageId, attackerState, now)
-		local inRange, rangeCode = self:_inRange(session, targetSession)
+		function Runtime:_attemptFenced(session, targetSession, sabotageId, attackerState, now, onCommitted)
+			local inRange, rangeCode = self:_inRange(session, targetSession)
 		if not inRange then
 			return false, rangeCode
 		end
@@ -563,10 +571,13 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 			return false, "UNAVAILABLE"
 		end
 		if committed ~= true then
-			return false, commitCode or "UNAVAILABLE"
-		end
+				return false, commitCode or "UNAVAILABLE"
+			end
+			if onCommitted then
+				onCommitted()
+			end
 
-		-- Economy committed atomically; start both cooldowns and project to NPC.
+			-- Economy committed atomically; start both cooldowns and project to NPC.
 		-- Post-commit NPC projection faults are logged and never misreported as
 		-- charge-conserving rejections.
 		attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds

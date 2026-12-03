@@ -806,22 +806,29 @@ function Service.commitSabotage(attacker: any, target: any, plan: any): (boolean
 	local menaceAmount = 0
 	local statKey: string? = nil
 	local statDelta = 0
-	if outcome == "disruption" then
-		if not validGrantAmount(plan.menace) then
-			return false, "INVALID_REQUEST", nil
+		if outcome == "disruption" then
+			if not validGrantAmount(plan.menace) or plan.statKey ~= nil or plan.delta ~= nil then
+				return false, "INVALID_REQUEST", nil
+			end
+			menaceAmount = plan.menace
+		else
+			if plan.menace ~= nil and plan.menace ~= 0 then
+				return false, "INVALID_REQUEST", nil
+			end
+			if type(plan.statKey) ~= "string" or targetRecord.profile.baseStats[plan.statKey] == nil then
+				return false, "INVALID_REQUEST", nil
+			end
+			local delta = finite(plan.delta)
+			if delta == nil or delta < 0 then
+				return false, "INVALID_REQUEST", nil
+			end
+			local existingBase = finite(targetRecord.profile.baseStats[plan.statKey])
+			if existingBase == nil or existingBase < 0 then
+				return false, "UNAVAILABLE", nil
+			end
+			statKey = plan.statKey
+			statDelta = delta
 		end
-		menaceAmount = plan.menace
-	else
-		if type(plan.statKey) ~= "string" or targetRecord.profile.baseStats[plan.statKey] == nil then
-			return false, "INVALID_REQUEST", nil
-		end
-		local delta = finite(plan.delta)
-		if delta == nil or delta < 0 then
-			return false, "INVALID_REQUEST", nil
-		end
-		statKey = plan.statKey
-		statDelta = delta
-	end
 
 	-- All validations passed; commit non-yieldingly before any publish callbacks.
 	ledger.ids[transactionId] = now + config.grantRetentionSeconds
