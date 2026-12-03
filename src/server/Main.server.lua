@@ -39,7 +39,7 @@ local REQUIRED_SERVICES = {
 		source = "A work/economy",
 		calls = {
 			"init", "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
-			"spendDefence", "consumeCharge", "grant", "increaseBaseStat",
+			"spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage",
 		},
 	},
 	{

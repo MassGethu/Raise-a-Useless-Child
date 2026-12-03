@@ -69,11 +69,13 @@ function Runtime.new(deps)
 	assert(type(deps.economy.getPublic) == "function" and type(deps.economy.getProgress) == "function",
 		"Economy service is missing required read APIs")
 	assert(type(deps.economy.consumeCharge) == "function" and type(deps.economy.spendDefence) == "function",
-		"Economy service is missing charge or defence APIs")
-	assert(type(deps.economy.grant) == "function" and type(deps.economy.increaseBaseStat) == "function",
-		"Economy service is missing reward or stat APIs")
+			"Economy service is missing charge or defence APIs")
+		assert(type(deps.economy.grant) == "function" and type(deps.economy.increaseBaseStat) == "function",
+			"Economy service is missing reward or stat APIs")
+		assert(type(deps.economy.commitSabotage) == "function",
+			"Economy service is missing commitSabotage")
 
-	local isStudio
+		local isStudio
 	if type(deps.isStudio) == "function" then
 		isStudio = deps.isStudio()
 	elseif game ~= nil and type(game.GetService) == "function" then
@@ -123,16 +125,17 @@ function Runtime.new(deps)
 		_grantSequence = 0,
 		_currentEvent = nil,
 		_competitionState = {
-			eventId = nil,
-			typeId = nil,
-			phase = "idle",
-			endsAt = nil,
-			winnerUserId = nil,
-		},
-		_sessions = {},
-		_abuseByUserId = {},
-	}, Runtime)
-end
+				eventId = nil,
+				typeId = nil,
+				phase = "idle",
+				endsAt = nil,
+				winnerUserId = nil,
+			},
+			_sessions = {},
+			_abuseByUserId = {},
+			_inFlightByUserId = {},
+		}, Runtime)
+	end
 
 function Runtime:_readySessions()
 	local sessions = self._deps.getReadySessions()
@@ -443,14 +446,17 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 	end
 
 	if type(targetSession) ~= "table"
-		or targetSession == session
-		or targetSession.userId == session.userId
-		or not self:_isActiveReadySession(targetSession) then
-		return false, "INVALID_TARGET"
-	end
-	if type(sabotageId) ~= "string" or self._tuning.sabotage[sabotageId] == nil then
-		return false, "UNKNOWN_ITEM"
-	end
+			or targetSession == session
+			or targetSession.userId == session.userId
+			or not self:_isActiveReadySession(targetSession) then
+			return false, "INVALID_TARGET"
+		end
+		if self._inFlightByUserId[session.userId] or self._inFlightByUserId[targetSession.userId] then
+			return false, "UNAVAILABLE"
+		end
+		if type(sabotageId) ~= "string" or self._tuning.sabotage[sabotageId] == nil then
+			return false, "UNKNOWN_ITEM"
+		end
 
 	local inRange, rangeCode = self:_inRange(session, targetSession)
 	if not inRange then
@@ -487,55 +493,103 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 	end
 
 	local forcedOutcome = self._tuning.testOverrides and self._tuning.testOverrides.forceOutcome or nil
-		local outcome, outcomeError = OutcomeResolver.resolve(self._tuning.outcomeWeights, self._randomUnit, forcedOutcome)
-		if outcome == nil then
-			warnMessage("outcome resolution failed: " .. tostring(outcomeError))
-			return false, "UNAVAILABLE"
-		end
-
-		if outcome == "disruption" then
-			local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
-			if not consumed then
-				return false, consumeCode or "NO_CHARGE"
-			end
-			-- Accepted attempts start both cooldowns only after their charge commits.
-			attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
-			targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
-			self._deps.npc.applyDisruption(targetSession, action.effectId, action.disruptionSeconds)
-		local grantId = self:_newGrantId("sabotage", session)
-		local rewarded, grantCode = self._deps.economy.grant(session, grantId, 0, self._tuning.disruptiveMenaceReward)
-		if rewarded then
-			self:_recordRewardedHit(attackerAbuseState, targetSession.userId, now)
-			self:_publish(session)
-		elseif grantCode ~= "DUPLICATE" then
-			warnMessage("Menace grant failed: " .. tostring(grantCode))
-		end
-		self:_publish(targetSession)
-		else
-			local benefit = action.benefits[outcome == "minor_benefit" and "minor" or "major"]
-			-- Apply the permanent benefit first. Economy.increaseBaseStat is a
-			-- non-yielding, validated mutation; if it cannot commit, return before
-			-- consuming the charge or starting either cooldown. This makes failed
-			-- backfires a true no-op rather than a partial penalty.
-			local newBaseValue = self._deps.economy.increaseBaseStat(targetSession, benefit.statKey, benefit.delta)
-			if not isFiniteNumber(newBaseValue) then
-				warnMessage("Economy did not return a new base stat value for " .. benefit.statKey)
+			local outcome, outcomeError = OutcomeResolver.resolve(self._tuning.outcomeWeights, self._randomUnit, forcedOutcome)
+			if outcome == nil then
+				warnMessage("outcome resolution failed: " .. tostring(outcomeError))
 				return false, "UNAVAILABLE"
 			end
-			local consumed, consumeCode = self._deps.economy.consumeCharge(session, sabotageId)
-			if not consumed then
-				warnMessage("Backfire charge commit failed after benefit validation: " .. tostring(consumeCode))
-				return false, consumeCode or "NO_CHARGE"
-			end
-			attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
-			targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
-			self._deps.npc.applyBenefit(targetSession, benefit.benefitId, benefit.statKey, newBaseValue)
-		self:_publish(targetSession)
-	end
 
-	self:_notifySabotageOutcome(session, targetSession, sabotageId, outcome)
-	return true, "OK"
-end
+		local transactionId = self:_newGrantId("sabotage", session)
+		local benefit = nil
+		local plan
+		if outcome == "disruption" then
+			plan = {
+				transactionId = transactionId,
+				itemId = sabotageId,
+				outcome = "disruption",
+				menace = self._tuning.disruptiveMenaceReward,
+			}
+		else
+			benefit = action.benefits[outcome == "minor_benefit" and "minor" or "major"]
+			plan = {
+				transactionId = transactionId,
+				itemId = sabotageId,
+				outcome = outcome,
+				statKey = benefit.statKey,
+				delta = benefit.delta,
+			}
+		end
+
+		-- Fence both attacker and target across the atomic Economy commit to
+		-- reject overlapping reentrant attempts.
+		self._inFlightByUserId[session.userId] = true
+		self._inFlightByUserId[targetSession.userId] = true
+		local callOk, committed, commitCode, newBaseValue = pcall(
+			self._deps.economy.commitSabotage,
+			session,
+			targetSession,
+			plan
+		)
+		self._inFlightByUserId[session.userId] = nil
+		self._inFlightByUserId[targetSession.userId] = nil
+
+		if not callOk then
+			warnMessage("commitSabotage threw: " .. tostring(committed))
+			return false, "UNAVAILABLE"
+		end
+		if committed ~= true then
+			return false, commitCode or "UNAVAILABLE"
+		end
+
+		-- Economy committed atomically; start both cooldowns and project to NPC.
+		-- Post-commit NPC projection faults are logged and never misreported as
+		-- charge-conserving rejections.
+		attackerAbuseState.attackerCooldownUntil = now + self._tuning.attackerCooldownSeconds
+		targetAbuseState.victimCooldownUntil = now + self._tuning.victimCooldownSeconds
+
+		if outcome == "disruption" then
+			self:_recordRewardedHit(attackerAbuseState, targetSession.userId, now)
+			local npcOk, npcResult = pcall(
+				self._deps.npc.applyDisruption,
+				targetSession,
+				action.effectId,
+				action.disruptionSeconds
+			)
+			if not npcOk or npcResult == false then
+				warnMessage(
+					"Post-commit NPC disruption projection fault for user "
+						.. tostring(targetSession.userId)
+						.. ": "
+						.. tostring(npcResult)
+				)
+			end
+			self:_publish(session)
+			self:_publish(targetSession)
+		else
+			local tier = outcome == "minor_benefit" and "minor" or "major"
+			local taggedBenefitId = benefit.benefitId .. ":" .. tier
+			local npcOk, npcResult = pcall(
+				self._deps.npc.applyBenefit,
+				targetSession,
+				taggedBenefitId,
+				benefit.statKey,
+				newBaseValue
+			)
+			if not npcOk or npcResult == false then
+				warnMessage(
+					"Post-commit NPC benefit projection fault for user "
+						.. tostring(targetSession.userId)
+						.. ": "
+						.. tostring(npcResult)
+				)
+			end
+			self:_publish(session)
+			self:_publish(targetSession)
+		end
+
+		self:_notifySabotageOutcome(session, targetSession, sabotageId, outcome)
+		return true, "OK"
+	end
 
 function Runtime:activateDefence(session, defenceId)
 	if not self:_isActiveReadySession(session) then
@@ -564,9 +618,17 @@ function Runtime:activateDefence(session, defenceId)
 		endsAt = self._serverTime() + duration,
 	}
 	if defenceId == "shield" then
-		self._deps.npc.clearDisruption(session)
-	end
-	self:_publish(session)
+			local npcOk, npcResult = pcall(self._deps.npc.clearDisruption, session)
+			if not npcOk then
+				warnMessage(
+					"Post-commit NPC clearDisruption projection fault for user "
+						.. tostring(session.userId)
+						.. ": "
+						.. tostring(npcResult)
+				)
+			end
+		end
+		self:_publish(session)
 	return true, "OK"
 end
 
