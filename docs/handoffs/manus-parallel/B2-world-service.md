@@ -1,0 +1,33 @@
+# B2 · World service, asset prep and R15 traversal
+
+Paste this into a separate Manus Max chat on **Account B**. You are the lead for this work packet. Launch **10 subagents immediately**, one per assignment below, and run their work in parallel. If Manus limits simultaneous subagents, start the maximum supported and queue the remaining named assignments in the same chat. Finish the packet yourself if delegation is unavailable. Reserve enough time to package results before the account's credit expiry. The planning allocation is **1,400 credits** for this chat. Track actual usage when Manus exposes it. If you finish ahead of budget, spend the remaining allocation on concrete verification, regression fixes, and packaging within this packet. Actual usage is controlled by Manus.
+
+## Mission
+
+Implement the World service and prepare checked donor geometry and collision proxies independently of B1's final placement. Use a six-plot marker fixture for tests.
+
+## Working agreement
+
+1. Read `AGENTS.md`, the project master context, `docs/MVP_SCOPE.md`, `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`, `docs/FILE_OWNERSHIP.md`, `docs/TEST_PLAN.md`, the matching workstream packets under `docs/agents`, and `docs/handoffs/MANUS_MAX_PERSON_B.md` for architecture and existing asset context. Use this packet's assignment and current credit allocation in place of the older plan in that prompt. Use the owner-released full baseline hash. Use an already authorized workstream if supplied and preserve its existing changes.
+2. Suggested independent branch: `codex/manus-b2`. Writable production scope: `src/server/WorldService.lua` and `src/server/World/**`. Keep any mock service, disposable place, fixtures with fake balances, and forced outcomes in scratch or temporary locations. Account machines and chats are independent. Never wait for another chat to finish. Use v1-compatible stubs when counterparts are absent. Send compatibility proposals in the handoff when you find a gap.
+3. Start the ten assignments at once. Give each subagent this mission, its exact work, a narrow owned file slice or scratch workspace, and the same baseline and frozen contract. Each returns code or an artifact, observed checks and blockers. The lead collects the results into the chat's branch or bundle. Overlap with other chats is expected. Preserve separate branch tips and export them for the later merge. Keep main and publishing under the owner's control. If multiple subagents touch the same file, keep their outputs separately and integrate what can be combined within this chat.
+4. Use Roblox-native primitives or owner-provided assets. Keep the unverified park GLBs out of the Studio build. Use primitive park equipment and retain a manifest of donor IDs and selected pieces. Use the staged audio or approved Roblox IDs when applicable. Owner handles new uploads, publishing and durable-store access. Keep credentials and player data out of source and reports.
+
+## Ten parallel subagents
+
+1. **Donor manifest.** Record Roblox donor source IDs, permitted pieces, chosen object paths and dependencies. Keep the source archives outside patches.
+2. **House donor cleanup.** Inspect selected HouseFrame geometry, measure it against R15 and strip unneeded descendants, scripts and the embedded Sound from copied pieces.
+3. **School frontage.** Prepare selected windows, wall and trim. Check scale and collision, and provide a primitive replacement if mesh media are inaccessible.
+4. **Park collision kit.** Build Studio-native proxies for benches, slide ramps, borders and decorative props. Test intended walkability and mark decorative parts appropriately.
+5. **Claim and ownership.** Implement six unique claim slots with correct plot shape and runtime OwnerUserId. Test a seventh claim failing cleanly.
+6. **Release and reclaim.** Release only matching session identity. Verify later sessions can reuse plots without stale releases clearing new ownership.
+7. **Spawn and respawn.** Implement placePlayer and test orientation, offsets, blocked spawn recovery and R15/avatar clearance.
+8. **Bounds review.** Verify plot bounds, approach routes, attack distances and player passage against the test fixture. Record discrepancies for B1.
+9. **Rojo asset packing.** Place production geometry under World-owned paths and build a clean place. Confirm references are project-authorized and no Toolbox-only dependencies are required.
+10. **Traversal evidence.** Run a route matrix from six spawns to park, school and shop and note measured choke points. Report imported assets separately from primitive fallback checks.
+
+## Acceptance and handoff
+
+- Compare the ten outputs with the mission and frozen contract. Run `rojo build default.project.json -o build/RaiseAUselessChild.rbxlx` where available. When the other half is missing, report whether a scratch build used doubles and exactly what behavior was observed. Fix regressions inside this packet and rerun the affected checks. Record pass, fail or unavailable for each relevant case. Studio tests, multi-client tests, mobile tests and durable saves require separate evidence.
+- Preserve the complete branch or baseline-tagged patch. Report the full baseline hash, branch and tip hash, changed paths, artifact links, command(s), expected and observed results, unresolved dependencies, known gaps and credits visible. If GitHub is unavailable, return `git format-patch --binary --stdout BASELINE..HEAD > workstream.patch` with the actual base substituted. If Git is unavailable, return a ZIP with repository-relative paths and a manifest. Keep external raw donor archives outside the patch.
+- Use extra capacity for the highest-impact unfinished case within this packet, then export even if other chats are still running.
