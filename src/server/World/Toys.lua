@@ -124,32 +124,39 @@ local function buildFacade(staging: Model): Attachment
 	end
 	part(staging, "StoreCornice", Vector3.new(30.4, 0.62, 7.35), CENTRE + Vector3.new(0, 11.85, 0), WHITE, Enum.Material.SmoothPlastic, nil, false)
 
-	local sign = part(staging, "StoreSign", Vector3.new(20.5, 2.65, 0.5), CENTRE + Vector3.new(0, 13.65, 3.15), Color3.fromRGB(62, 122, 172), Enum.Material.SmoothPlastic, nil, false)
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "FacadeLettering"
-	gui.Face = Enum.NormalId.Back -- outward +Z, matching the high-street approach
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 34
-	gui.Parent = sign
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.TextColor3 = WHITE
-	label.Text = "TOYS"
-	label.Parent = gui
+		part(staging, "StoreSignFrame", Vector3.new(21.2, 3.2, 0.36), CENTRE + Vector3.new(0, 13.65, 3.02), WHITE, Enum.Material.SmoothPlastic, nil, false)
+		local sign = part(staging, "StoreSign", Vector3.new(20.5, 2.65, 0.5), CENTRE + Vector3.new(0, 13.65, 3.15), Color3.fromRGB(62, 122, 172), Enum.Material.SmoothPlastic, nil, false)
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "FacadeLettering"
+		gui.Face = Enum.NormalId.Back -- outward +Z, matching the high-street approach
+		gui.LightInfluence = 0
+		gui.AlwaysOnTop = false
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 34
+		gui.Parent = sign
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = WHITE
+		label.TextStrokeColor3 = Color3.fromRGB(32, 62, 92)
+		label.TextStrokeTransparency = 0.55
+		label.Text = "TOYS"
+		label.Parent = gui
 
-	-- A small block stack and teddy retain the original landmark language while
-	-- keeping the silhouette below a compact storefront scale.
-	part(staging, "ToysBlock", Vector3.new(3.0, 2.6, 2.6), CENTRE + Vector3.new(-6.2, 15.15, 0), Color3.fromRGB(100, 193, 151), Enum.Material.SmoothPlastic, nil, false)
-	part(staging, "ToysBlock", Vector3.new(2.5, 2.5, 2.5), CENTRE + Vector3.new(-3.7, 16.25, 0.15), Color3.fromRGB(255, 116, 105), Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyBody", 3.25, CFrame.new(CENTRE + Vector3.new(3.8, 16.0, 0)), TEDDY, Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyEar", 0.95, CFrame.new(CENTRE + Vector3.new(2.65, 17.4, 0)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyEar", 0.95, CFrame.new(CENTRE + Vector3.new(4.95, 17.4, 0)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyMuzzle", 0.9, CFrame.new(CENTRE + Vector3.new(3.8, 15.9, 1.45)), CREAM, Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(3.35, 16.55, 1.48)), INK, Enum.Material.SmoothPlastic, nil, false)
-	P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(4.25, 16.55, 1.48)), INK, Enum.Material.SmoothPlastic, nil, false)
+		-- A small block stack and teddy retain the original landmark language while
+		-- keeping the silhouette below a compact storefront scale.
+		part(staging, "ToysBlock", Vector3.new(3.0, 2.6, 2.6), CENTRE + Vector3.new(-6.2, 16.1, 1.35), Color3.fromRGB(100, 193, 151), Enum.Material.SmoothPlastic, nil, false)
+		part(staging, "ToysBlock", Vector3.new(2.5, 2.5, 2.5), CENTRE + Vector3.new(-3.8, 17.65, 1.45), Color3.fromRGB(255, 116, 105), Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyBody", 3.25, CFrame.new(CENTRE + Vector3.new(4.0, 17.05, 1.35)), TEDDY, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyPaw", 1.15, CFrame.new(CENTRE + Vector3.new(2.75, 15.75, 2.25)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyPaw", 1.15, CFrame.new(CENTRE + Vector3.new(5.25, 15.75, 2.25)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyEar", 0.95, CFrame.new(CENTRE + Vector3.new(2.85, 18.45, 1.35)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyEar", 0.95, CFrame.new(CENTRE + Vector3.new(5.15, 18.45, 1.35)), TEDDY_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyMuzzle", 0.9, CFrame.new(CENTRE + Vector3.new(4.0, 16.95, 2.8)), CREAM, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(3.55, 17.6, 2.83)), INK, Enum.Material.SmoothPlastic, nil, false)
+		P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(4.45, 17.6, 2.83)), INK, Enum.Material.SmoothPlastic, nil, false)
 
 	local host = part(staging, "PromptHost", Vector3.new(0.4, 0.4, 0.4), PROMPT_POSITION, WHITE, Enum.Material.SmoothPlastic, 1, false)
 	host.CanTouch = false

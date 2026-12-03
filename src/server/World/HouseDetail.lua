@@ -190,20 +190,20 @@ local function addRoof(plot: Model, frame: CFrame, colour: Color3, variant: Vari
 		localPart(plot, "WhiteEaveFascia", Vector3.new(0.4, 0.52, 18.6), frame * CFrame.new(x, 10.45, 7), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	end
 	if variant.dormer then
-		local x = variant.accentSide * 3.15
-		localPart(plot, "DormerFace", Vector3.new(4.25, 2.5, 0.35), frame * CFrame.new(x, 16.08, 2.55), colour, Enum.Material.SmoothPlastic, nil, false)
-		localPart(plot, "DormerSide", Vector3.new(0.35, 2.5, 3.25), frame * CFrame.new(x - 2.05, 16.08, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
-		localPart(plot, "DormerSide", Vector3.new(0.35, 2.5, 3.25), frame * CFrame.new(x + 2.05, 16.08, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
-		addWindow(plot, frame, "DormerWindow", frame * CFrame.new(x, 16.2, 2.34), false)
-		for side, angle in { [-1] = math.rad(24), [1] = math.rad(-24) } do
-			localPart(plot, "DormerRoof", Vector3.new(2.65, 0.38, 3.8), frame * CFrame.new(x + side * 1.1, 17.5, 3.5) * CFrame.Angles(0, 0, angle), ROOF, Enum.Material.Slate, nil, false)
+			local x = variant.accentSide * 3.15
+			localPart(plot, "DormerFace", Vector3.new(4.35, 3.65, 0.35), frame * CFrame.new(x, 16.15, 2.55), colour, Enum.Material.SmoothPlastic, nil, false)
+			localPart(plot, "DormerSide", Vector3.new(0.35, 3.65, 3.25), frame * CFrame.new(x - 2.05, 16.15, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
+			localPart(plot, "DormerSide", Vector3.new(0.35, 3.65, 3.25), frame * CFrame.new(x + 2.05, 16.15, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
+			addWindow(plot, frame, "DormerWindow", frame * CFrame.new(x, 16.2, 2.34), false)
+			for side, angle in { [-1] = math.rad(24), [1] = math.rad(-24) } do
+				localPart(plot, "DormerRoof", Vector3.new(2.75, 0.38, 3.85), frame * CFrame.new(x + side * 1.1, 18.18, 3.5) * CFrame.Angles(0, 0, angle), ROOF, Enum.Material.Slate, nil, false)
+			end
 		end
 	end
-end
 
-local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, variant: Variant)
-	localPart(plot, "DoorHeader", Vector3.new(4.5, 0.8, 0.28), frame * CFrame.new(0, 9.9, -0.53), shade(colour, 0.06), Enum.Material.SmoothPlastic, nil, false)
-	localPart(plot, "DoorTrimLeft", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(-2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
+	local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, variant: Variant)
+		localPart(plot, "DoorHeader", Vector3.new(4.56, 0.36, 0.34), frame * CFrame.new(0, 6.75, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
+		localPart(plot, "DoorTrimLeft", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(-2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "DoorTrimRight", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "FrontDoor", Vector3.new(3.75, 6.2, 0.12), frame * CFrame.new(0, 3.35, -0.65), variant.doorColour, Enum.Material.WoodPlanks, nil, false)
 	for y = 1.4, 5.2, 1.25 do
