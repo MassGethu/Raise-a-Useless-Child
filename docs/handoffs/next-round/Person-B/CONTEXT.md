@@ -1,8 +1,8 @@
-# Person B · Main map and Roblox assets
+# Person B · Main map, player experience and Roblox assets
 
 ## Released gameplay baseline
 
-All three accounts start from [`febc507bc137f400d1ead53356e081c9b96d94cc`](https://github.com/MassGethu/Raise-a-Useless-Child/commit/febc507bc137f400d1ead53356e081c9b96d94cc), tagged `gameplay-baseline-v1`. The owner has released this commit for implementation. Read these handoffs and the map reference from GitHub `main`. Create your implementation branch from the gameplay hash, rather than from the documentation branch. This is the shared development starting point. Studio acceptance and publishing remain separate.
+Both workstreams start from [`febc507bc137f400d1ead53356e081c9b96d94cc`](https://github.com/MassGethu/Raise-a-Useless-Child/commit/febc507bc137f400d1ead53356e081c9b96d94cc), tagged `gameplay-baseline-v1`. The owner has released this commit for implementation. Read these handoffs and the map reference from GitHub `main`. Create your implementation branch from the gameplay hash, rather than from the documentation branch. This is the shared development starting point. Studio acceptance and publishing remain separate.
 
 The [owner's image](../main-map-reference.png) is the primary reference. Match the composition and player-height read. Six pastel gabled homes sit to the west, a fountain and playground anchor the park, a brick clock-tower school and neon arcade mark the northeast, and colourful shop fronts face the foreground street. Keep the sports field visible and use the lake, wooded hills, water tower and hillside title as backdrop.
 
@@ -24,3 +24,11 @@ These are verified public listings and donor leads. Check the thumbnails and sel
 Create the Toys blocks and teddy silhouette, Safehome shield, Café cup, Pranks rooftop topper, arcade controller, school clock, and hillside lettering as original landmarks. Use the reference for their scale and shape. Obtain B's visual approval of an overhead and street-level frame before adding more prop density.
 
 Use the owner-released baseline and [World packet](../../../agents/WORLD_AND_ASSETS.md). The previous [B1 branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/d0d8866) can supply working plot lifecycle and construction patterns. The new image determines the visual design.
+
+## Player experience, mobile UI and feedback
+
+Use the [main map reference](../main-map-reference.png) to make the first session coherent. You deliver the world and client experience. A delivers gameplay and the candidate. You own client UI, controls, notices, VFX, audio and the first five minutes. Review the [UI ownership packet](../../../agents/UI_AND_POLISH.md) and [frozen contracts](../../../CONTRACTS.md).
+
+Reuse the verified B5 mobile layout work and compare the combined [B5/B6 presentation tip at df6d404](https://github.com/MassGethu/Raise-a-Useless-Child/tree/df6d404). The older visual review used a mock server. Verify the selected code against A's real candidate. The owner can provide the staged 14 WAVs and SchoolUI donor `111935698913817`. Use approved Roblox sound IDs for runtime audio.
+
+Toys leads to parenting items, Safehome to protection and Pranks to sabotage. School and arcade represent the maths exam and gaming tournament. Keep Café decorative. Use world signage and prompts so players learn where to go by moving through the town.
