@@ -1,4 +1,19 @@
-# Paste into one Manus chat · Person B
+# Next Manus chat · Person B
+
+## Integration follow-up
+
+Start from the integrated source at `1dd5b42d3aed04919608bd1f24e444a891c062c2` on [the combined review branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/codex/next-round-combined-review). This commit contains A `1b2ac49` and B `ab37736` and the shared map reference. It replaces the original gameplay baseline for this follow-up. Read the original packet below for scope and context. Use one ongoing Manus chat. Make small commits in your own follow-up branch and push it for review. Keep main, the original Manus branches, and published places under owner control.
+
+The combined code passed the contract audit, Rojo build, 64 Luau compilations, B's client regression harness and whitespace checks. Those checks used the exact A+B source tree. Integrated Studio multiplayer, physical touch, live save and approved audio playback still need evidence.
+
+**Branch:** `codex/next-round-b-polish`. Own reference fidelity, traversal, touch UI and audio. Use the same integrated place as A before making changes.
+
+1. Capture a clean aerial frame matched to the [reference](../main-map-reference.png) and two street-height frames, one from the houses across the park and one looking down the shop row. Export PNGs with the exact build hash. Compare silhouette, visual density, materials, and readability of the school, arcade and storefront rooftop signs. Prioritize the most visible gaps.
+2. Walk the routes with real player input. Recheck the longest house-to-Toys route and the bench near Plot05's tested path. Check R15 approach and doorway clearance, bridge and alternate route, and that the storefront signs and native prompts are visible on approach. Fix demonstrated obstructions in World-owned paths.
+3. Test portrait and short landscape with touch or reliable device-simulator pointer input. Record actual activation for Toys, Safehome, Pranks, target selection, defence and event views. Check stale targeting and muted notice readability on both clients with A. Treat programmatic focus and MoveTo checks as separate evidence.
+4. Wire approved Roblox audio IDs if supplied and confirm playback and mute in the exact test experience. Keep missing IDs as silent fallback and report permissions or upload blockers. Use the asset shortlist and keep unverified park GLBs out. Send A small reviewed World or UI commits, PNG captures and the remaining limitations.
+
+## Original work packet
 
 Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
 
