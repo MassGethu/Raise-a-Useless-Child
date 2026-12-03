@@ -8,6 +8,8 @@ handles every contracted client action and reply code. Run from the repo root:
     python3 tools/contract_audit.py
 """
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,7 +23,7 @@ SERVICES = {
     ],
     "src/server/EconomyService.lua": [
         "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
-        "spendDefence", "consumeCharge", "grant", "increaseBaseStat",
+        "spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage",
     ],
     "src/server/MultiplayerService.lua": [
         "attempt", "activateDefence", "getProtection", "getCompetition",
@@ -101,14 +103,40 @@ def main():
         if f'kind = "{kind}"' not in notices:
             failures.append(f"no {kind} notice is ever sent")
 
+    multiplayer_runtime = read("src/server/Multiplayer/Runtime.lua")
+    if "commitSabotage" not in multiplayer_runtime:
+        failures.append("Multiplayer/Runtime.lua does not settle sabotage through commitSabotage")
+
+    effects_dir = ROOT / "src/server/NPC/ItemEffects"
+    for required_file in ["init.lua", "Scope.lua"] + [f"{ident}.lua" for ident in ITEM_IDS]:
+        if not (effects_dir / required_file).exists():
+            failures.append(f"missing NPC ItemEffects module: src/server/NPC/ItemEffects/{required_file}")
+
+    for forbidden in ["src/server/NPC/DevTests.lua", "src/server/Economy/Tests/RunTests.lua"]:
+        if (ROOT / forbidden).exists():
+            failures.append(f"dev/test script present in production source: {forbidden}")
+
+    luau_compile = shutil.which("luau-compile")
+    compiled_count = 0
+    if luau_compile:
+        for lua_file in sorted((ROOT / "src").rglob("*.lua")):
+            proc = subprocess.run([luau_compile, str(lua_file)], capture_output=True)
+            if proc.returncode != 0:
+                stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+                failures.append(f"luau-compile failed for {lua_file.relative_to(ROOT)}: {stderr}")
+            else:
+                compiled_count += 1
+
     if failures:
         print(f"FAIL ({len(failures)})")
         for line in failures:
             print(" -", line)
         return 1
     total = sum(len(v) for v in SERVICES.values())
+    compile_note = f", {compiled_count} Luau files compiled" if luau_compile else ""
     print(f"PASS: {total} service calls, {len(ACTIONS)} actions, {len(CODES)} codes, "
-          f"{len(ITEM_IDS) + len(SABOTAGE_IDS) + len(DEFENCE_IDS) + len(COMPETITIONS)} catalog ids")
+          f"{len(ITEM_IDS) + len(SABOTAGE_IDS) + len(DEFENCE_IDS) + len(COMPETITIONS)} catalog ids"
+          f"{compile_note}")
     return 0
 
 
