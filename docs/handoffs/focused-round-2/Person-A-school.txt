@@ -1,0 +1,32 @@
+Project: Raise a Useless Child.
+GitHub repository: https://github.com/MassGethu/Raise-a-Useless-Child
+Shared review branch: codex/park-houses-review
+Exact implementation baseline: 7aa930701cbda8a0bdb84ff9ba09124cc870e0f1
+Package: https://github.com/MassGethu/Raise-a-Useless-Child/blob/codex/park-houses-review/docs/handoffs/focused-round-2/Manus-focused-next-round.zip
+
+First open docs/handoffs/focused-round-2/README.txt on the shared review branch and download/view the ZIP. Read your assigned prompt and inspect Park-Houses-review.rbxlx before editing. The package includes both prompts, the clean merged place and an offline Git bundle of the exact baseline. It is a build/review package, not proof of live acceptance. GitHub is the primary source; do not apply the package blindly over an advanced working tree.
+
+Start in a clean checkout:
+  git clone https://github.com/MassGethu/Raise-a-Useless-Child.git
+  cd Raise-a-Useless-Child
+  git fetch origin
+  git switch --detach 7aa930701cbda8a0bdb84ff9ba09124cc870e0f1
+  git rev-parse HEAD
+  git switch -c codex/school-detail
+The printed hash must exactly match the baseline. Read the new focused prompt from the shared review branch or package before switching to the baseline: the prompt/package publication commit is newer than the gameplay baseline. Do not start from the older next-round-a or next-round-b tips. Do not merge the other person's new branch yourself.
+
+
+Read AGENTS.md, the master context, contracts and ownership. This new assignment supersedes your earlier broad workstream prompt only for the explicitly assigned paths below. Preserve frozen remotes, six plot identities, spawn/bounds expressions, catalog, save schema and existing gameplay. No publishing, paid assets, external runtime dependencies, or unrelated cleanup. Prefer native anchored Roblox primitives, original detail and restrained part counts. Keep imported reference assets out of production unless separately approved.
+
+Deliver small coherent commits, exact baseline/tip, changed-path list, reproducible Rojo 7.6.1 build, clean place and matched screenshots. Compile all source and run the contract audit. Distinguish actual Studio input/traversal from setup teleports, static checks and visual inspection. Report unavailable tests honestly. Return the branch or a baseline-tagged patch/source bundle; never overwrite the other person's work.
+
+PERSON A — SCHOOL EXTERIOR AND FORECOURT ONLY
+Branch: codex/school-detail
+
+Goal: make Pencilbrook School as carefully finished as the accepted central park. Work only on the school building and its immediate forecourt, keeping the accepted park unchanged.
+
+Owned paths: a new src/server/World/School.lua and school-only edits in src/server/World/Civic.lua to delegate its existing buildSchool implementation. Do not change arcade, shops, shared primitives, Houses, Park, Polish, Builder, gameplay or UI. Keep evidence outside production source.
+
+Build a coherent brick/cream school facade with recessed divided windows, deliberate roof edges, a readable sign and clock tower, entrance canopy/steps, and a modest forecourt with seating and planting. Maintain existing school placement, public paths, sightlines and competition access. Keep the existing maths_exam TownDestination and original prompt binding; do not create duplicate prompts. Match the town's current scale and playful proportions. Do not add classrooms, school mechanics, NPC teachers or event rewards in this round.
+
+Acceptance: clear improvement from the same aerial and street camera; readable school destination from the park approach; R15 route to the existing prompt without collisions or forced jumping; original prompt still opens the current maths competition view; no park/road/arcade encroachment or rebuild duplicates. Capture before/after at matched camera and lighting, plus entrance and sign close-ups. Record school part count and any collision/performance concerns. Stop after this one destination is polished.

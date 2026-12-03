@@ -1,0 +1,34 @@
+Project: Raise a Useless Child.
+GitHub repository: https://github.com/MassGethu/Raise-a-Useless-Child
+Shared review branch: codex/park-houses-review
+Exact implementation baseline: 7aa930701cbda8a0bdb84ff9ba09124cc870e0f1
+Package: https://github.com/MassGethu/Raise-a-Useless-Child/blob/codex/park-houses-review/docs/handoffs/focused-round-2/Manus-focused-next-round.zip
+
+First open docs/handoffs/focused-round-2/README.txt on the shared review branch and download/view the ZIP. Read your assigned prompt and inspect Park-Houses-review.rbxlx before editing. The package includes both prompts, the clean merged place and an offline Git bundle of the exact baseline. It is a build/review package, not proof of live acceptance. GitHub is the primary source; do not apply the package blindly over an advanced working tree.
+
+Start in a clean checkout:
+  git clone https://github.com/MassGethu/Raise-a-Useless-Child.git
+  cd Raise-a-Useless-Child
+  git fetch origin
+  git switch --detach 7aa930701cbda8a0bdb84ff9ba09124cc870e0f1
+  git rev-parse HEAD
+  git switch -c codex/house-levels-2-3
+The printed hash must exactly match the baseline. Read the new focused prompt from the shared review branch or package before switching to the baseline: the prompt/package publication commit is newer than the gameplay baseline. Do not start from the older next-round-a or next-round-b tips. Do not merge the other person's new branch yourself.
+
+
+Read AGENTS.md, the master context, contracts and ownership. This new assignment supersedes your earlier broad workstream prompt only for the explicitly assigned paths below. Preserve frozen remotes, six plot identities, spawn/bounds expressions, catalog, save schema and existing gameplay. No publishing, paid assets, external runtime dependencies, or unrelated cleanup. Prefer native anchored Roblox primitives, original detail and restrained part counts. Keep imported reference assets out of production unless separately approved.
+
+Deliver small coherent commits, exact baseline/tip, changed-path list, reproducible Rojo 7.6.1 build, clean place and matched screenshots. Compile all source and run the contract audit. Distinguish actual Studio input/traversal from setup teleports, static checks and visual inspection. Report unavailable tests honestly. Return the branch or a baseline-tagged patch/source bundle; never overwrite the other person's work.
+
+PERSON B — LEVEL 2 AND LEVEL 3 HOUSE VARIANTS ONLY
+Branch: codex/house-levels-2-3
+
+Goal: create two visibly desirable upgrade homes that extend the accepted starter-house style. The present six houses are Level 1; preserve them. Build Level 2 and Level 3 as modular variants with a separate non-production preview fixture so both can be inspected side by side. Do not replace players' houses automatically.
+
+Owned paths: new src/server/World/HouseUpgrades/** modules. Do not edit Houses.lua, HouseDetail.lua, Builder.lua, Civic.lua, Park, Polish, UI or gameplay. Include a documented, side-effect-free entry point accepting a parent and local placement transform; keep variant geometry rooted in one model for later integration. Supply preview instructions separately. Propose any required integration hook in your report instead of changing shared files.
+
+Level 2: a clear 2-bedroom family home with living/kitchen space and a dedicated child study room. Level 3: a visibly more spacious 3-bedroom home with a better study/library space, improved entrance and richer architectural detail. Use distinct silhouettes and layouts, not simply a larger copy. Keep pastel siding, white trim and charcoal roofing consistent with the accepted neighbourhood. Furnish only enough to communicate each room, including desk, chair, books and lighting. No mansion or palace yet.
+
+Fit within existing lot limits and preserve access routes; never move PlayerSpawn, ChildSpawn, Bounds or plot transforms. Keep the existing child movement area unobstructed. A second storey is optional, but do not assume the child can navigate stairs. Document dimensions, entrances, room layout, collision settings and the proposed study interaction location. Gameplay bonuses, purchase prices, unlock rules, remotes and persistence are outside this assignment; describe the study-growth idea as a proposal only.
+
+Acceptance: Level 1/2/3 are recognizable together; each room reads clearly; no roof/wall gaps, buried details, Z-fighting or blocked doors; normal R15 entry, exit and room traversal works where claimed. Test both variants against every plot orientation in a scratch fixture without modifying the six live homes. Capture matched front/back, roof-off plan, study-room and three-level comparison views. Record part counts and any plot or child-path constraints. Stop after these two variants are polished.
