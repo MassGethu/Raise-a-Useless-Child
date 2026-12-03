@@ -1,5 +1,20 @@
 # Next Manus chat · Person A
 
+## Current assignment
+
+Start from [merged gameplay baseline `d1c21e904c25cd238c6e600da706bcb063ef1a56`](https://github.com/MassGethu/Raise-a-Useless-Child/commit/d1c21e904c25cd238c6e600da706bcb063ef1a56). Fetch GitHub `main` to read this handoff, then branch your implementation from that exact gameplay commit. Use one ongoing Manus chat. Read [CONTEXT.md](CONTEXT.md) and [SELF-CHECK.md](SELF-CHECK.md). Keep your patch confined to the assigned interior and leave publishing to the owner.
+
+**Branch:** `codex/school-interior`. Own the existing brick school's interior. B owns Toys and its storefront. If a change is needed in shared World files, coordinate the hook first.
+
+1. Review the [school interior photographs and Roblox donors](CONTEXT.md#school-interior-photo-references). Preserve the existing building silhouette, exterior clock tower, footprint and approach. Use a staffed-looking lobby with reception and a desktop, a short locker corridor, and a furnished maths classroom. Add a compact library or study room with open routes.
+2. Use the St. Bede corridor as the material and colour starting point. Use the Burges reception and Dougherty Valley classroom for placement and scale. Playtest sightlines before filling the floor with furniture. Use original signage and the project's own school identity.
+3. Keep school-only modules in a dedicated school interior folder under `src/server/World/`. Limit any change to `Civic.lua` to the school hook. Keep the existing competition identity and maths exam behavior. Ensure the exam activity or prompt remains obvious and reachable.
+4. Review candidate donors in a scratch place. Retain only needed geometry and record its source and dependencies. Rebuild gaps with native parts. Verify the entrance, corridor, classroom, library and competition access with R15 input. Deliver a clean build, exact tip, screenshots from each room and test evidence. Make small commits and push the school branch for review.
+
+## Prior round materials
+
+The earlier assignments below record the delivered work and supporting references. Use the baseline and scope above for this round.
+
 ## Integration follow-up
 
 Start from the integrated source at `1dd5b42d3aed04919608bd1f24e444a891c062c2` on [the combined review branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/codex/next-round-combined-review). This commit contains A `1b2ac49` and B `ab37736` and the shared map reference. It replaces the original gameplay baseline for this follow-up. Read the original packet below for scope and context. Use one ongoing Manus chat. Make small commits in your own follow-up branch and push it for review. Keep main, the original Manus branches, and published places under owner control.

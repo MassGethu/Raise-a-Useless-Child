@@ -26,3 +26,20 @@ Start with the approved map image and the existing Park builder. Use these as ge
 | Pavilion and stage | Build the pergola with timber posts, rafters and a planted edge. Build the curved-shell stage and steps to the reference using native primitives or approved project geometry. |
 
 The original park ZIP is already staged on the owner's Mac and passed offline archive and antivirus checks. Its selected GLBs also passed format validation. Studio import, scale and collision did not run. The creator restricts standalone asset redistribution. Use the creator's download link for reference and keep that ZIP and raw GLBs out of Git and the production build.
+
+## School interior photo references
+
+These are photographs for visual reference. Recreate the architectural cues with our own signage and furnishings.
+
+| Room | Picture | What to use |
+|---|---|---|
+| Reception · Burges High School, Texas | ![Burges High School front desk](https://www.brianwanchophotography.com/el-paso-photographer/2024/01/el-paso-interior-photographer-01.jpg) | A staffed-looking front desk with wood accents, a desktop workstation and our school name on the wall. [Project photo](https://www.brianwanchophotography.com/blog/2023/03/architectural-photography-of-burges-high-school/el-paso-interior-photographer-01/) |
+| Corridor · St. Bede Academy, Illinois | ![St. Bede corridor with lockers](https://images.squarespace-cdn.com/content/v1/5f5b93545d21804360f849b2/b32be5eb-6bcf-4346-a9fe-b09440e48b43/IMG_6982.jpg?format=1000w) | Lockers, terrazzo-style floor, wood door frames and clean ceiling lights. Use this as the primary palette and material reference. [Architect’s gallery](https://www.studiokarchitecture.com/our-work/st-bede-academy) |
+| Classroom · Dougherty Valley High School, California | ![Dougherty Valley classroom with rows of desks facing a whiteboard](https://www.cei.com/sites/default/files/DoughertyValleyHighSchool_2.jpg) | Rows of individual desks, side windows and a broad whiteboard. Leave a clear central aisle and space for exam feedback. [Project gallery](https://www.cei.com/our-work/dougherty-valley-high-school) |
+| Library · Roosevelt High School, Hawaiʻi | ![Roosevelt High School library with yellow chairs and perimeter bookshelves](https://3.files.edl.io/125b/24/07/24/225349-f50d383c-c1d6-4dae-8d19-16270268f89e.jpg) | Bookshelves around the walls, low study tables and bright seating. [School library gallery](https://www.roosevelthigh.org/apps/pages/index.jsp?pREC_ID=1745892&type=d&uREC_ID=1608887) |
+
+### Roblox interior donors
+
+- [Roblox Suburban template](https://create.roblox.com/docs/resources/templates#suburban). The existing school contains library and principal’s office references and textbooks. Use selected props and room-layout cues in the existing brick school.
+- [School by EndorsedModel, asset 367778299](https://create.roblox.com/store/asset/367778299/School). Full classrooms, library, study hall and principal’s office. The listing reports about 618,000 triangles and 39 scripts. Inspect in a scratch place and pull only compatible geometry. Build the room layout ourselves.
+- [Anime Battle Academy Modular Kit, asset 136142730753105](https://create.roblox.com/store/asset/136142730753105). Candidate desk, chair, blackboard and vending machine meshes. Use a small matching set after checking scale and descendants in Studio.
