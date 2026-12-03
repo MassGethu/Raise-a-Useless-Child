@@ -115,11 +115,12 @@ function PavilionAndStage.buildStage(park: Model, centre: Vector3): Model
 	P.part(stage, "StepUpper", Vector3.new(10.5, 0.55, 1.4), CFrame.new(centre + Vector3.new(0, 1.55, deckD * 0.5 + 0.55)), STONE_PATIO, Enum.Material.Concrete, nil, true)
 
 	-- Acoustic wood back wall and flanking side pilasters.
-	P.part(stage, "BackWall", Vector3.new(deckW - 1.2, 6.2, 0.65), CFrame.new(centre + Vector3.new(0, 5.3, -deckD * 0.5 + 0.4)), STAGE_BACK, Enum.Material.WoodPlanks, nil, true)
-	for _, side in { -1, 1 } do
-		P.part(stage, "SideWall", Vector3.new(0.75, 6.2, deckD - 1.2), CFrame.new(centre + Vector3.new(side * (deckW * 0.5 - 0.55), 5.3, -0.3)), STAGE_BACK, Enum.Material.Wood, nil, true)
-		P.part(stage, "FrontColumn", Vector3.new(0.95, 6.6, 0.95), CFrame.new(centre + Vector3.new(side * (deckW * 0.5 - 0.55), 5.45, deckD * 0.5 - 0.6)), TIMBER_DARK, Enum.Material.Wood, nil, true)
-	end
+		local backZ = -deckD * 0.5 + 0.4
+		P.part(stage, "BackWall", Vector3.new(deckW - 0.5, 6.4, 0.65), CFrame.new(centre + Vector3.new(0, 5.35, backZ)), STAGE_BACK, Enum.Material.WoodPlanks, nil, true)
+		for _, side in { -1, 1 } do
+			P.part(stage, "SideWall", Vector3.new(0.75, 6.4, deckD - 0.8), CFrame.new(centre + Vector3.new(side * (deckW * 0.5 - 0.55), 5.35, -0.15)), STAGE_BACK, Enum.Material.Wood, nil, true)
+			P.part(stage, "FrontColumn", Vector3.new(0.95, 6.6, 0.95), CFrame.new(centre + Vector3.new(side * (deckW * 0.5 - 0.55), 5.45, deckD * 0.5 - 0.6)), TIMBER_DARK, Enum.Material.Wood, nil, true)
+		end
 
 	-- Curved barrel-vault acoustic shell roof built from 7 angled timber segments + dark shingle cap.
 	local archSegments = 7
@@ -143,9 +144,16 @@ function PavilionAndStage.buildStage(park: Model, centre: Vector3): Model
 		local roll = math.atan2(y1 - y0, x1 - x0)
 
 		local segCF = CFrame.new(centre + Vector3.new(midX, midY, 0.25)) * CFrame.Angles(0, 0, roll)
-		P.part(stage, "ShellInner" .. tostring(i + 1), Vector3.new(segW, 0.35, deckD + 1.2), segCF, STAGE_SHELL, Enum.Material.WoodPlanks, nil, true)
-		P.part(stage, "ShellRoof" .. tostring(i + 1), Vector3.new(segW + 0.1, 0.3, deckD + 1.6), segCF * CFrame.new(0, 0.32, 0), STAGE_ROOF, Enum.Material.Slate, nil, true)
-	end
+			P.part(stage, "ShellInner" .. tostring(i + 1), Vector3.new(segW, 0.35, deckD + 1.2), segCF, STAGE_SHELL, Enum.Material.WoodPlanks, nil, true)
+			P.part(stage, "ShellRoof" .. tostring(i + 1), Vector3.new(segW + 0.1, 0.3, deckD + 1.6), segCF * CFrame.new(0, 0.32, 0), STAGE_ROOF, Enum.Material.Slate, nil, true)
+
+			-- Seal the arched back tympanum between BackWall top (Y = 8.2) and the curved shell roof.
+			local tympBot = 8.2
+			local tympTop = midY + 0.12
+			local tympH = math.max(0.3, tympTop - tympBot)
+			local tympW = math.abs(x1 - x0) + 0.35
+			P.part(stage, "BackTympanum" .. tostring(i + 1), Vector3.new(tympW, tympH, 0.65), CFrame.new(centre + Vector3.new(midX, (tympBot + tympTop) * 0.5, backZ)), STAGE_BACK, Enum.Material.WoodPlanks, nil, true)
+		end
 
 	-- Warm stage footlights & acoustic header sign.
 	for x = -5.5, 5.5, 2.75 do
