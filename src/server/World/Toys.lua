@@ -1,13 +1,16 @@
 --!strict
--- Native, reconstructible Toys storefront polish.
+-- Native, reconstructible south-side walk-in Toys store.
 -- The caller invokes Toys.rebuild after Civic.buildShop and Polish.apply.
 
 local P = require(script.Parent.Primitives)
+local Interior = require(script.Parent.ToysAssets.Interior)
 
 local Toys = {}
 
 local CENTRE = Vector3.new(22, 0, 57)
-local PROMPT_POSITION = Vector3.new(22, 3.5, 63)
+-- Owner-approved south-side relocation: local +Z faces north toward the road.
+-- All existing roads, crossings, sidewalks and neighbouring models are untouched.
+local SITE = CFrame.new(22, 0.44, 91.5) * CFrame.Angles(0, math.pi, 0)
 
 local PINK = Color3.fromRGB(234, 93, 121)
 local PINK_DARK = Color3.fromRGB(190, 58, 87)
@@ -16,7 +19,6 @@ local GOLD_DARK = Color3.fromRGB(205, 126, 30)
 local CREAM = Color3.fromRGB(255, 239, 191)
 local WHITE = Color3.fromRGB(255, 250, 232)
 local WINDOW = Color3.fromRGB(113, 190, 211)
-local WINDOW_DARK = Color3.fromRGB(34, 87, 106)
 local TEDDY = Color3.fromRGB(189, 133, 77)
 local TEDDY_LIGHT = Color3.fromRGB(219, 164, 101)
 local INK = Color3.fromRGB(48, 42, 55)
@@ -47,10 +49,8 @@ local function panel(
 end
 
 local function displayWindow(parent: Instance, side: string, x: number)
-	-- A dark recess behind a non-colliding glass pane reads as depth without
-	-- turning the frontage into a solid wall or narrowing the entrance.
-	panel(parent, side .. "DisplayRecess", Vector3.new(8.2, 6.7, 0.18), Vector3.new(x, 5.35, 58.45), WINDOW_DARK, Enum.Material.SmoothPlastic)
-	panel(parent, side .. "DisplayGlass", Vector3.new(7.65, 6.15, 0.12), Vector3.new(x, 5.35, 60.39), WINDOW, Enum.Material.Glass, 0.28)
+		-- Open-backed display windows show the actual stocked interior, not a dark wall.
+	part(parent, side .. "DisplayGlass", Vector3.new(7.65, 6.15, 0.12), Vector3.new(x, 5.35, 60.56), WINDOW, Enum.Material.Glass, 0.65, true)
 
 	local frameX = x - 4.25
 	local frameX2 = x + 4.25
@@ -89,11 +89,11 @@ end
 
 local function buildFacade(staging: Model): Attachment
 	-- Lightweight colliding shell: there is deliberately no solid front slab. The
-	-- front remains open; only the back, sides and floor proxy movement.
-	part(staging, "StoreFloor", Vector3.new(29, 0.3, 7), CENTRE + Vector3.new(0, 0.15, 0), Color3.fromRGB(201, 177, 165), Enum.Material.Concrete, nil, true)
-	part(staging, "StoreBackProxy", Vector3.new(29, 10.8, 0.55), CENTRE + Vector3.new(0, 5.75, -3.18), PINK_DARK, Enum.Material.SmoothPlastic, nil, true)
-	part(staging, "StoreSideProxyLeft", Vector3.new(0.75, 10.8, 6.4), CENTRE + Vector3.new(-14.1, 5.75, 0), PINK, Enum.Material.SmoothPlastic, nil, true)
-	part(staging, "StoreSideProxyRight", Vector3.new(0.75, 10.8, 6.4), CENTRE + Vector3.new(14.1, 5.75, 0), PINK, Enum.Material.SmoothPlastic, nil, true)
+	-- doorway remains open; the windows, back, sides and floor proxy movement.
+	part(staging, "StoreFloor", Vector3.new(30.5, 0.3, 36.1), CENTRE + Vector3.new(0, 0.15, 0), Color3.fromRGB(201, 177, 165), Enum.Material.Concrete, nil, true)
+	part(staging, "StoreBackProxy", Vector3.new(30.5, 10.8, 0.55), CENTRE + Vector3.new(0, 5.75, -17.775), PINK_DARK, Enum.Material.SmoothPlastic, nil, true)
+	part(staging, "StoreSideProxyLeft", Vector3.new(0.75, 10.8, 35.55), CENTRE + Vector3.new(-14.875, 5.75, 0), PINK, Enum.Material.SmoothPlastic, nil, true)
+	part(staging, "StoreSideProxyRight", Vector3.new(0.75, 10.8, 35.55), CENTRE + Vector3.new(14.875, 5.75, 0), PINK, Enum.Material.SmoothPlastic, nil, true)
 
 	-- White base and corner pilasters frame two broad windows and leave a
 	-- generous five-stud R15 doorway between them.
@@ -124,7 +124,7 @@ local function buildFacade(staging: Model): Attachment
 		panel(staging, "AwningTopStripe", Vector3.new(1.98, 0.08, 3.15), CENTRE + Vector3.new(index * 1.96, 11.44, 4.35), colour, Enum.Material.SmoothPlastic)
 		panel(staging, "AwningStripe", Vector3.new(1.65, 1.05, 0.22), CENTRE + Vector3.new(index * 2.0, 10.78, 5.88), colour, Enum.Material.SmoothPlastic)
 	end
-	part(staging, "StoreCornice", Vector3.new(30.4, 0.62, 7.35), CENTRE + Vector3.new(0, 11.85, 0), WHITE, Enum.Material.SmoothPlastic, nil, false)
+	part(staging, "StoreCornice", Vector3.new(31.1, 0.62, 36.7), CENTRE + Vector3.new(0, 11.85, 0), WHITE, Enum.Material.SmoothPlastic, nil, false)
 
 	part(staging, "StoreSignFrame", Vector3.new(21.2, 3.2, 0.36), CENTRE + Vector3.new(0, 13.65, 3.02), WHITE, Enum.Material.SmoothPlastic, nil, false)
 	local sign = part(staging, "StoreSign", Vector3.new(20.5, 2.65, 0.5), CENTRE + Vector3.new(0, 13.65, 3.15), Color3.fromRGB(62, 122, 172), Enum.Material.SmoothPlastic, nil, false)
@@ -160,12 +160,23 @@ local function buildFacade(staging: Model): Attachment
 	P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(3.55, 17.6, 2.83)), INK, Enum.Material.SmoothPlastic, nil, false)
 	P.ball(staging, "TeddyEye", 0.22, CFrame.new(CENTRE + Vector3.new(4.45, 17.6, 2.83)), INK, Enum.Material.SmoothPlastic, nil, false)
 
-	local host = part(staging, "PromptHost", Vector3.new(0.4, 0.4, 0.4), PROMPT_POSITION, WHITE, Enum.Material.SmoothPlastic, 1, false)
-	host.CanTouch = false
-	host.CanQuery = false
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "TownPromptAnchor"
-	anchor.Parent = host
+	-- Retain the baseline facade composition, translated to the deeper front edge.
+	-- The shell and roof stay centred; every facade ornament moves together.
+	local shell = {StoreFloor=true, StoreBackProxy=true, StoreSideProxyLeft=true,
+		StoreSideProxyRight=true, StoreCornice=true}
+	for _, descendant in staging:GetDescendants() do
+		if descendant:IsA("BasePart") and not shell[descendant.Name] then
+			descendant.CFrame += Vector3.new(0,0,14)
+		end
+	end
+	local anchor = Interior.build(staging,CFrame.new(CENTRE + Vector3.new(0,.3,0)))
+	local transform = SITE * CFrame.new(-CENTRE)
+	for _, descendant in staging:GetDescendants() do
+		if descendant:IsA("BasePart") then descendant.CFrame = transform * descendant.CFrame end
+	end
+	-- A Toys-owned, level apron joins the unchanged public sidewalk at Z=69.
+	-- It ends at the threshold; its flush surface adds no road barrier.
+	part(staging,"ToysApproach",Vector3.new(12,.3,5.5),Vector3.new(22,.59,71.75),WHITE,Enum.Material.Concrete,nil,true)
 	return anchor
 end
 
@@ -209,6 +220,10 @@ function Toys.rebuild(store: Model)
 		child.Parent = store
 	end
 	staging:Destroy()
+	store:SetAttribute("InteriorWidth",29)
+	store:SetAttribute("InteriorDepth",35)
+	store:SetAttribute("InteriorFloorArea",1015)
+	store:SetAttribute("FootprintApproval","Owner: south-side; preserve all existing routes")
 end
 
 return Toys
