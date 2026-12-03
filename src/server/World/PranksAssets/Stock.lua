@@ -160,7 +160,7 @@ local function makeLabel(
 	gui.Name = name
 	gui.Face = Enum.NormalId.Front
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = true
+	gui.AlwaysOnTop = false
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 42
 	gui.Parent = host
