@@ -49,7 +49,7 @@ end
 local function displayWindow(parent: Instance, side: string, x: number)
 	-- A dark recess behind a non-colliding glass pane reads as depth without
 	-- turning the frontage into a solid wall or narrowing the entrance.
-	panel(parent, side .. "DisplayRecess", Vector3.new(8.2, 6.7, 0.18), Vector3.new(x, 5.35, 60.16), WINDOW_DARK, Enum.Material.SmoothPlastic)
+	panel(parent, side .. "DisplayRecess", Vector3.new(8.2, 6.7, 0.18), Vector3.new(x, 5.35, 58.45), WINDOW_DARK, Enum.Material.SmoothPlastic)
 	panel(parent, side .. "DisplayGlass", Vector3.new(7.65, 6.15, 0.12), Vector3.new(x, 5.35, 60.39), WINDOW, Enum.Material.Glass, 0.28)
 
 	local frameX = x - 4.25
@@ -58,6 +58,8 @@ local function displayWindow(parent: Instance, side: string, x: number)
 	panel(parent, side .. "WindowFrameRight", Vector3.new(0.34, 7.1, 0.25), Vector3.new(frameX2, 5.35, 60.54), WHITE, Enum.Material.SmoothPlastic)
 	panel(parent, side .. "WindowFrameTop", Vector3.new(8.8, 0.34, 0.25), Vector3.new(x, 8.9, 60.54), WHITE, Enum.Material.SmoothPlastic)
 	panel(parent, side .. "WindowFrameBottom", Vector3.new(8.8, 0.34, 0.25), Vector3.new(x, 1.8, 60.54), WHITE, Enum.Material.SmoothPlastic)
+	panel(parent, side .. "DisplayMullion", Vector3.new(0.18, 6.7, 0.18), Vector3.new(x, 5.35, 60.55), WHITE, Enum.Material.SmoothPlastic)
+	panel(parent, side .. "DisplayTransom", Vector3.new(8.2, 0.18, 0.18), Vector3.new(x, 7.45, 60.55), WHITE, Enum.Material.SmoothPlastic)
 
 	-- Simple toy displays stay behind the glazing and never block the route.
 	panel(parent, side .. "DisplayShelfLow", Vector3.new(6.5, 0.22, 1.2), Vector3.new(x, 2.55, 59.85), GOLD_DARK, Enum.Material.WoodPlanks)

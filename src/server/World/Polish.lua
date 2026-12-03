@@ -92,7 +92,7 @@ function Polish.apply(world: Model)
  for _,pos in {Vector3.new(-4,0,-12),Vector3.new(3,0,10),Vector3.new(46,0,-12),Vector3.new(61,0,4),Vector3.new(-113,0,-25),Vector3.new(-76,0,14),Vector3.new(-49,0,-10)} do
   P.tree(detail,pos,.85,Color3.fromRGB(77,154,88))
  end
- for _,xz in {{5,-9},{36,-9},{47,33},{-4,8},{-110,27}} do bench(detail,xz[1],xz[2]) end
+ for _,xz in {{5,-9},{36,-9},{47,33},{-4,8},{-103,32}} do bench(detail,xz[1],xz[2]) end
  -- Skyline trees are deliberately outside the walkable play district.
  for x=-151,158,15 do
   P.tree(detail,Vector3.new(x,0,-100-(x%3)*3),1.25,Color3.fromRGB(54,123,76))

@@ -92,6 +92,7 @@ local function addCollisionShell(plot: Model, frame: CFrame, colour: Color3)
 	localPart(plot, "CollisionRightWall", Vector3.new(0.8, 10, 14), frame * CFrame.new(9.6, 5.5, 7), colour, Enum.Material.Wood, nil, true)
 	localPart(plot, "CollisionFrontWallLeft", Vector3.new(7.6, 10, 0.8), frame * CFrame.new(-5.8, 5.5, 0), colour, Enum.Material.Wood, nil, true)
 	localPart(plot, "CollisionFrontWallRight", Vector3.new(7.6, 10, 0.8), frame * CFrame.new(5.8, 5.5, 0), colour, Enum.Material.Wood, nil, true)
+	localPart(plot, "FrontHeaderBacking", Vector3.new(4.4, 3.7, 0.8), frame * CFrame.new(0, 8.65, 0), colour, Enum.Material.Wood, nil, false)
 end
 
 local function addSiding(plot: Model, frame: CFrame, colour: Color3)
@@ -189,16 +190,37 @@ local function addRoof(plot: Model, frame: CFrame, colour: Color3, variant: Vari
 	for _, x in {-10.75, 10.75} do
 		localPart(plot, "WhiteEaveFascia", Vector3.new(0.4, 0.52, 18.6), frame * CFrame.new(x, 10.45, 7), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	end
-	if variant.dormer then
-		local x = variant.accentSide * 3.15
-		localPart(plot, "DormerFace", Vector3.new(4.25, 2.5, 0.35), frame * CFrame.new(x, 16.08, 2.55), colour, Enum.Material.SmoothPlastic, nil, false)
-		localPart(plot, "DormerSide", Vector3.new(0.35, 2.5, 3.25), frame * CFrame.new(x - 2.05, 16.08, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
-		localPart(plot, "DormerSide", Vector3.new(0.35, 2.5, 3.25), frame * CFrame.new(x + 2.05, 16.08, 3.5), shade(colour, -0.02), Enum.Material.SmoothPlastic, nil, false)
-		addWindow(plot, frame, "DormerWindow", frame * CFrame.new(x, 16.2, 2.34), false)
-		for side, angle in { [-1] = math.rad(24), [1] = math.rad(-24) } do
-			localPart(plot, "DormerRoof", Vector3.new(2.65, 0.38, 3.8), frame * CFrame.new(x + side * 1.1, 17.5, 3.5) * CFrame.Angles(0, 0, angle), ROOF, Enum.Material.Slate, nil, false)
+		if variant.dormer then
+			-- The dormer faces out across the roof slope, not into the main gable.
+			-- Its back intersects the roof while the small front window stays above it.
+			local d = frame * CFrame.new(8.8, 13.9, 7) * CFrame.Angles(0, -math.pi / 2, 0)
+			localPart(plot, "DormerFace", Vector3.new(3.8, 4.8, 0.3), d, colour, Enum.Material.Wood, nil, false)
+			for _, x in {-1.9, 1.9} do
+				localPart(plot, "DormerSide", Vector3.new(0.25, 4.8, 4.3), d * CFrame.new(x, 0, 2), shade(colour, -0.02), Enum.Material.Wood, nil, false)
+			end
+			localPart(plot, "DormerBack", Vector3.new(3.8, 4.8, 0.25), d * CFrame.new(0, 0, 4.1), colour, Enum.Material.Wood, nil, false)
+			localPart(plot, "DormerWindowRecess", Vector3.new(2.9, 2.9, 0.18), d * CFrame.new(0, 0.6, -0.2), GLASS_RECESS, Enum.Material.SmoothPlastic, nil, false)
+			localPart(plot, "DormerWindowGlass", Vector3.new(2.65, 2.65, 0.08), d * CFrame.new(0, 0.6, -0.32), GLASS, Enum.Material.Glass, 0.18, false)
+			for _, x in {-1.5, 1.5} do
+				localPart(plot, "DormerWindowTrim", Vector3.new(0.18, 3.15, 0.2), d * CFrame.new(x, 0.6, -0.4), TRIM, Enum.Material.SmoothPlastic, nil, false)
+			end
+			for _, y in {-0.9, 2.1} do
+				localPart(plot, "DormerWindowTrim", Vector3.new(3.15, 0.18, 0.2), d * CFrame.new(0, y, -0.4), TRIM, Enum.Material.SmoothPlastic, nil, false)
+			end
+			localPart(plot, "DormerMullion", Vector3.new(0.13, 2.9, 0.12), d * CFrame.new(0, 0.6, -0.45), TRIM, Enum.Material.SmoothPlastic, nil, false)
+			localPart(plot, "DormerTransom", Vector3.new(2.9, 0.13, 0.12), d * CFrame.new(0, 0.6, -0.45), TRIM, Enum.Material.SmoothPlastic, nil, false)
+			local half, rise = 2.1, 1.25
+			local length, pitch = math.sqrt(half ^ 2 + rise ^ 2), math.atan(rise / half)
+			for _, side in {-1, 1} do
+				local r = d * CFrame.new(side * half / 2, 2.4 + rise / 2, 2) * CFrame.Angles(0, 0, -side * pitch)
+				localPart(plot, "DormerRoof", Vector3.new(length + 0.18, 0.3, 4.8), r, ROOF, Enum.Material.Slate, nil, false)
+				localPart(plot, "DormerRake", Vector3.new(length + 0.2, 0.24, 0.25), r * CFrame.new(0, 0, -2.4), TRIM, Enum.Material.SmoothPlastic, nil, false)
+				for _, z in {-0.2, 4.2} do
+					P.wedge(plot, "DormerGableBacking", Vector3.new(0.2, rise, half), d * CFrame.new(side * half / 2, 2.4 + rise / 2, z) * CFrame.Angles(0, -side * math.pi / 2, 0), colour, Enum.Material.Wood, nil, false)
+				end
+			end
+			localPart(plot, "DormerRidge", Vector3.new(0.45, 0.32, 4.9), d * CFrame.new(0, 3.65, 2), ROOF_EDGE, Enum.Material.Slate, nil, false)
 		end
-	end
 end
 
 local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, variant: Variant)
@@ -219,8 +241,17 @@ local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, varia
 		localPart(plot, "PorchPost", Vector3.new(0.52, 6.9, 0.52), frame * CFrame.new(x, 4.45, frontEdge + 0.35), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	end
 	localPart(plot, "PorchBeam", Vector3.new(variant.porchWidth + 0.5, 0.42, 0.55), frame * CFrame.new(0, 7.78, frontEdge + 0.35), TRIM, Enum.Material.SmoothPlastic, nil, false)
-	localPart(plot, "PorchCanopy", Vector3.new(variant.porchWidth + 0.8, 0.46, variant.porchDepth + 0.45), frame * CFrame.new(0, 8.0, porchZ), ROOF, Enum.Material.Slate, nil, false)
-	localPart(plot, "PorchCanopyEdge", Vector3.new(variant.porchWidth + 0.8, 0.24, 0.34), frame * CFrame.new(0, 7.72, frontEdge - 0.12), ROOF_EDGE, Enum.Material.Slate, nil, false)
+	local halfWidth = (variant.porchWidth + 0.8) / 2
+	local rise = if variant.dormer then 2.4 else 3.0
+	local slope = math.sqrt(halfWidth ^ 2 + rise ^ 2)
+	local pitch = math.atan(rise / halfWidth)
+	for _, side in {-1, 1} do
+		local roofFrame = frame * CFrame.new(side * halfWidth / 2, 8 + rise / 2, porchZ) * CFrame.Angles(0, 0, -side * pitch)
+		localPart(plot, "PorchGableRoof", Vector3.new(slope + 0.15, 0.36, variant.porchDepth + 0.6), roofFrame, ROOF, Enum.Material.Slate, nil, false)
+		localPart(plot, "PorchRakeTrim", Vector3.new(slope + 0.2, 0.28, 0.34), roofFrame * CFrame.new(0, -0.05, -variant.porchDepth / 2 - 0.3), TRIM, Enum.Material.SmoothPlastic, nil, false)
+		P.wedge(plot, "PorchGableBacking", Vector3.new(0.18, rise, halfWidth), frame * CFrame.new(side * halfWidth / 2, 8 + rise / 2, frontEdge - 0.1) * CFrame.Angles(0, -side * math.pi / 2, 0), variant.gableColour, Enum.Material.Wood, nil, false)
+	end
+	localPart(plot, "PorchRidge", Vector3.new(0.5, 0.4, variant.porchDepth + 0.8), frame * CFrame.new(0, 8 + rise, porchZ), ROOF_EDGE, Enum.Material.Slate, nil, false)
 
 	localPart(plot, "StepUpper", Vector3.new(math.min(variant.porchWidth, 9.5), 0.34, 1.15), frame * CFrame.new(0, 0.66, -4.35), PATH, Enum.Material.Concrete, nil, true)
 	localPart(plot, "StepLower", Vector3.new(math.min(variant.porchWidth + 1.2, 10.5), 0.32, 1.05), frame * CFrame.new(0, 0.32, -5.35), shade(PATH, -0.04), Enum.Material.Concrete, nil, true)
