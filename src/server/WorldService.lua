@@ -145,7 +145,25 @@ function WorldService.placePlayer(session: Session, character: Model): boolean
 		return false
 	end
 
-	character:PivotTo(plot.playerSpawn.CFrame)
+	-- CharacterAdded can precede HumanoidRootPart assembly and Roblox's own
+	-- spawn placement. Keep the API non-yielding and fence the bounded deferred
+	-- placement against leave, respawn and plot reuse.
+	local function placeIfCurrent()
+		if isActivePlayerSession(session)
+			and session.player.Character == character
+			and findOwnedPlot(session) == plot
+			and character:FindFirstChild("HumanoidRootPart") then
+			character:PivotTo(plot.playerSpawn.CFrame)
+		end
+	end
+	placeIfCurrent()
+	task.spawn(function()
+		local root = character:WaitForChild("HumanoidRootPart", 5)
+		if root then
+			task.wait(0.15)
+			placeIfCurrent()
+		end
+	end)
 	return true
 end
 

@@ -21,11 +21,12 @@ local ACTION_FOR_KIND = {
 	defence = "BuyDefence",
 }
 
-function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> ()): any
+function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> (), audio: any?): any
 	local self = setmetatable({}, Shop)
 	self.store = store
 	self.net = net
 	self.onResult = onResult
+	self.audio = audio
 	self.catalog = nil
 	self.tab = "item"
 	self.cards = {}
@@ -182,6 +183,21 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		Size = UDim2.new(1, -56, 0, 20),
 		Parent = self.panel,
 	})
+	self.muteButton = Util.button({
+		Name = "MuteToggle",
+		Text = "Sound: on",
+		Size = UDim2.fromOffset(132, 42),
+		Position = UDim2.new(1, -168, 1, -52),
+		TextSize = Theme.Text.small,
+		BackgroundColor3 = Theme.Colors.raised,
+		Parent = self.panel,
+	})
+	self.muteButton.Activated:Connect(function()
+		if self.audio then
+			self.audio:setMuted(not self.audio:isMuted())
+			self.muteButton.Text = self.audio:isMuted() and "Sound: muted" or "Sound: on"
+		end
+	end)
 
 	self.storeSubscription = store:subscribe(function()
 		self:refresh()
@@ -225,6 +241,23 @@ function Shop:setTab(kind: string)
 		button.TextColor3 = tabKind == kind and Theme.Colors.bg or Theme.Colors.text
 	end
 	self:rebuild()
+end
+
+function Shop:openDestination(destination: string): boolean
+	local tabByDestination = {
+		items = "item",
+		defence = "defence",
+		sabotage = "sabotage",
+	}
+	local tab = tabByDestination[destination]
+	if not tab then
+		self:open()
+		self.footer.Text = "Use the town sign or tabs to choose a shop category."
+		return false
+	end
+	self:setTab(tab)
+	self:open()
+	return true
 end
 
 function Shop:renderPlaceholder(text: string)
@@ -350,7 +383,7 @@ function Shop:refresh()
 			local statusColor = Theme.Colors.dim
 			local buttonColor = Theme.Colors.accent
 			local buttonTextColor = Theme.Colors.bg
-			local cardStroke = button.Parent:FindFirstChildOfClass("UIStroke")
+			local cardStroke = button.Parent and button.Parent:FindFirstChildOfClass("UIStroke")
 
 		if not state.ready then
 			statusText = "Connecting..."

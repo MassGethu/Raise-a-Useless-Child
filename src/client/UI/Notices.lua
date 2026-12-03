@@ -19,27 +19,28 @@ local TONE_COLORS = {
 	info = Theme.Colors.accent,
 }
 
-function Notices.new(parent: Instance, net: any, userId: number): any
+function Notices.new(parent: Instance, net: any, userId: number, audio: any?): any
 	local self = setmetatable({}, Notices)
 	self.net = net
 	self.userId = userId
+	self.audio = audio
 	self.catalog = nil
 	self.cards = {}
 	self.recentNoticeKeys = {}
 
-	self.feed = Util.create("Frame", {
+	self.feedFrame = Util.create("Frame", {
 		Name = "NoticeFeed",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -24, 0, 96),
-		Size = UDim2.fromOffset(360, 0),
+		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Parent = parent,
 	})
 	Util.create("UIListLayout", {
 		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 
 	self.alertFrame = Util.panel({
@@ -96,15 +97,15 @@ end
 
 function Notices:setPortrait(portrait: boolean)
 	if portrait then
-		self.feed.Position = UDim2.new(1, -14, 0, 112)
-		self.feed.Size = UDim2.fromOffset(420, 0)
+		self.feedFrame.Position = UDim2.new(1, -14, 0, 112)
+		self.feedFrame.Size = UDim2.fromOffset(420, 0)
 		self.alertFrame.Size = UDim2.fromOffset(980, 116)
 		self.alertText.Size = UDim2.fromOffset(932, 116)
 		self.toastFrame.Size = UDim2.fromOffset(980, 72)
 		self.toastText.Size = UDim2.fromOffset(948, 72)
 	else
-		self.feed.Position = UDim2.new(1, -24, 0, 96)
-		self.feed.Size = UDim2.fromOffset(360, 0)
+		self.feedFrame.Position = UDim2.new(1, -24, 0, 96)
+		self.feedFrame.Size = UDim2.fromOffset(360, 0)
 		self.alertFrame.Size = UDim2.fromOffset(640, 96)
 		self.alertText.Size = UDim2.fromOffset(592, 96)
 		self.toastFrame.Size = UDim2.fromOffset(620, 58)
@@ -179,10 +180,10 @@ end
 function Notices:feed(message: string, tone: string?)
 	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
 	local card = Util.panel({
-		Size = UDim2.fromOffset(360, 0),
+		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Theme.Colors.panel,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 	local bar = Util.create("Frame", {
 		Size = UDim2.new(0, 6, 1, -16),
@@ -262,6 +263,9 @@ function Notices:handleNotice(notice: any)
 		return
 	end
 	self.recentNoticeKeys[key] = now
+		if self.audio then
+			self.audio:onNotice(notice)
+		end
 	-- Keep this bounded even if a noisy server sends many unique notices.
 	local recentCount = 0
 	for seenKey, seenAt in self.recentNoticeKeys do
