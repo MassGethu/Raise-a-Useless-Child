@@ -23,6 +23,9 @@ export type ResolvedConfig = {
 	loadLockTimeout: number,
 	storeName: string,
 	persistenceMode: string,
+	persistenceReason: string,
+	leaseWaitSeconds: number,
+	grantRetentionSeconds: number,
 	starterBaseStats: { [string]: number },
 }
 
@@ -80,17 +83,6 @@ local function integerFrom(
 	return math.floor(numberFrom(economy, root, key, default, minimum, maximum) + 0.5)
 end
 
-local function stringFrom(economy: any, root: any, key: string, default: string): string
-	local value = economy[key]
-	if type(value) ~= "string" or value == "" then
-		value = root[key]
-	end
-	if type(value) ~= "string" or value == "" then
-		return default
-	end
-	return value
-end
-
 local function copyStats(source: any): { [string]: number }
 	local stats = {}
 	for key, _default in pairs(DEFAULT_STATS) do
@@ -108,26 +100,54 @@ local function copyStats(source: any): { [string]: number }
 	return stats
 end
 
-function Config.resolve(rawConfig: any, isStudio: boolean): ResolvedConfig
+function Config.resolve(rawConfig: any, isStudio: boolean, placeId: number?): ResolvedConfig
 	local root = type(rawConfig) == "table" and rawConfig or {}
 	local economy = type(root.economy) == "table" and root.economy or root
 	local persistence = type(root.persistence) == "table" and root.persistence or {}
 
-	local mode = persistence.mode
-	if type(mode) ~= "string" then
-		mode = economy.persistenceMode
+	-- Requested mode: "durable", "volatile" or anything else for automatic.
+	local requested = persistence.mode
+	if type(requested) ~= "string" then
+		requested = economy.persistenceMode
 	end
-	if type(mode) ~= "string" then
-		mode = root.persistenceMode
+	if type(requested) ~= "string" then
+		requested = root.persistenceMode
 	end
-	if mode ~= "durable" and mode ~= "volatile" then
-		mode = if isStudio then "volatile" else "durable"
-	end
-	if persistence.durable == true or economy.durable == true then
-		mode = "durable"
+	if requested ~= "volatile" and (persistence.durable == true or economy.durable == true or root.durable == true) then
+		requested = "durable"
 	end
 
+	-- Studio stays volatile unless the owner's designated test place opts in:
+	-- persistence.mode = "durable", persistence.testPlaceId = that place and
+	-- test.allowDurableSaves = true. Live servers save durably unless the
+	-- config explicitly asks for volatile mode.
+	local test = type(root.test) == "table" and root.test or {}
+	local testPlaceId = finite(persistence.testPlaceId) or 0
+	local currentPlaceId = finite(placeId) or 0
+	local mode
+	local reason
+	if isStudio then
+		local designated = testPlaceId > 0 and testPlaceId == math.floor(testPlaceId) and currentPlaceId == testPlaceId and test.allowDurableSaves == true
+		if requested == "durable" and designated then
+			mode = "durable"
+			reason = "designated Studio test place"
+		else
+			mode = "volatile"
+			reason = if requested == "durable" then "Studio durable request refused: not the designated test place" else "Studio default"
+		end
+	else
+		if requested == "volatile" then
+			mode = "volatile"
+			reason = "explicit volatile config"
+		else
+			mode = "durable"
+			reason = "live server default"
+		end
+	end
+
+	local maxStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12)
 	local starterStats = copyStats(economy.starterBaseStats or root.starterBaseStats)
+	for key, value in pairs(starterStats) do starterStats[key] = math.min(value, maxStat) end
 	local baseIncomeInterval = numberFrom(economy, root, "baseIncomeInterval", 5, 0.25, 3600)
 	local autosaveInterval = numberFrom(economy, root, "autosaveInterval", 30, 1, 3600)
 	local leaseSeconds = numberFrom(economy, root, "leaseSeconds", 300, 10, 86400)
@@ -145,11 +165,14 @@ function Config.resolve(rawConfig: any, isStudio: boolean): ResolvedConfig
 		maxCash = numberFrom(economy, root, "maxCash", 1e12, 1, 1e15),
 		maxMenace = numberFrom(economy, root, "maxMenace", 1e9, 1, 1e15),
 		maxCharges = integerFrom(economy, root, "maxCharges", 99, 1, 1e6),
-		maxBaseStat = numberFrom(economy, root, "maxBaseStat", 1e6, 1, 1e12),
+		maxBaseStat = maxStat,
 		maxGrantIds = integerFrom(economy, root, "maxGrantIds", 2048, 1, 1e6),
 		loadLockTimeout = numberFrom(economy, root, "loadLockTimeout", 15, 1, 120),
-		storeName = stringFrom(economy, root, "storeName", "RaiseAUselessChild_v1"),
+		storeName = "RaiseAUselessChild_v1", -- frozen v1 namespace
 		persistenceMode = mode,
+		persistenceReason = reason,
+		leaseWaitSeconds = numberFrom(economy, root, "leaseWaitSeconds", 6, 0, 30),
+		grantRetentionSeconds = numberFrom(economy, root, "grantRetentionSeconds", 900, 1, 86400),
 		starterBaseStats = starterStats,
 	}
 end
