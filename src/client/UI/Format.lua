@@ -169,18 +169,23 @@ function Format.noticeText(
 				return attacker .. "'s " .. item .. " was blocked by " .. victim .. "'s defence.", "info"
 			end
 			return "Sabotage between " .. attacker .. " and " .. victim .. " had no recorded result.", "info"
-		elseif kind == "Defence" then
-			local item = labelFor(notice.itemId)
-			local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
-		if notice.outcome == "blocked" then
-			if notice.targetUserId == myUserId then
-					return "Your " .. item .. " blocked " .. attacker .. "'s attack. Your child is safe.", "good"
+			elseif kind == "Defence" then
+				local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
+			if notice.outcome == "blocked" then
+				if notice.targetUserId == myUserId then
+					local defence = labelFor(notice.itemId)
+					return "Your " .. defence .. " blocked " .. attacker .. "'s attack. Your child is safe.", "good"
+				end
+				if notice.attackerUserId == myUserId then
+					local prank = labelFor(notice.itemId)
+					return "Your " .. prank .. " was blocked by " .. resolveName(notice.targetUserId) .. "'s defence. No charge was used.", "bad"
+				end
+				return attacker .. "'s defence blocked an attack on " .. resolveName(notice.targetUserId) .. "'s child.", "info"
 			end
-			return attacker .. "'s " .. item .. " blocked an attack.", "info"
-		end
-		return "Your " .. item .. " is active.", "good"
+			return "Your defence is active.", "good"
 	elseif kind == "Competition" then
-		local event = labelFor(notice.eventId)
+		-- eventId is an opaque unique token; the contracted itemId is the type.
+		local event = labelFor(notice.itemId or notice.eventId)
 		if notice.outcome == "announced" then
 				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
 			elseif notice.outcome == "resolved" then

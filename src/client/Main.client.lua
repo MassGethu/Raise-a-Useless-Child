@@ -7,9 +7,15 @@
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+
+-- Respect the phone's orientation instead of inheriting LandscapeSensor.
+pcall(function()
+	playerGui.ScreenOrientation = Enum.ScreenOrientation.Sensor
+end)
 
 local UI = script.Parent:WaitForChild("UI")
 local Config = require(UI.Config)
@@ -22,6 +28,8 @@ local Notices = require(UI.Notices)
 local Shop = require(UI.Shop)
 local Targeting = require(UI.Targeting)
 local Controls = require(UI.Controls)
+local Audio = require(UI.Audio)
+local Responsive = require(UI.Responsive)
 
 local screen = Instance.new("ScreenGui")
 screen.Name = "RaiseAUselessChildUI"
@@ -56,26 +64,7 @@ local function isPortrait(viewport: Vector2): boolean
 end
 
 local function resize()
-	local camera = workspace.CurrentCamera
-	local viewport = camera and camera.ViewportSize or Vector2.new(Config.DesignWidth, Config.DesignHeight)
-	local factor = math.min(viewport.X / Config.DesignWidth, viewport.Y / Config.DesignHeight)
-	canvasScale.Scale = math.clamp(factor, Config.ScaleMin, Config.ScaleMax)
-	local portrait = isPortrait(viewport)
-	if controls then
-		controls:setPortrait(portrait)
-	end
-	if shop then
-		shop:setPortrait(portrait)
-	end
-	if targeting then
-		targeting:setPortrait(portrait)
-	end
-	if hud then
-		hud:setPortrait(portrait)
-	end
-	if notices then
-		notices:setPortrait(portrait)
-	end
+ Responsive.apply(screen, canvas, canvasScale, hud, shop, targeting, controls, notices)
 end
 
 resize()
@@ -93,18 +82,49 @@ end)
 
 local store = StateStore.new()
 local net = Net.new(store)
+local audio = Audio.new()
+net.audio = audio
 
 -- Created in draw order: panels first, then HUD, then notices and controls.
 shop = Shop.new(canvas, store, net, function(message, tone)
 	notices:toast(message, tone)
-end)
+end, audio)
 targeting = Targeting.new(canvas, store, net, function(message, tone)
 	notices:toast(message, tone)
 end)
 hud = Hud.new(canvas, store)
-notices = Notices.new(canvas, net, player.UserId)
+notices = Notices.new(canvas, net, player.UserId, audio)
 controls = Controls.new(canvas, shop, targeting)
 resize()
+screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+shop.root:GetPropertyChangedSignal("Visible"):Connect(resize)
+targeting.root:GetPropertyChangedSignal("Visible"):Connect(resize)
+local reflowQueued = false
+canvas.DescendantAdded:Connect(function()
+ if reflowQueued then return end
+ reflowQueued = true
+ task.defer(function() reflowQueued = false; resize() end)
+end)
+
+local promptConnection = ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeredPlayer)
+	if triggeredPlayer ~= player or not prompt:IsA("ProximityPrompt") or prompt.Name ~= "TownPrompt" then
+		return
+	end
+	local destination = prompt:GetAttribute("TownDestination")
+	if type(destination) ~= "string" then
+		return
+	end
+	if destination == "items" or destination == "defence" or destination == "sabotage" then
+		shop:openDestination(destination)
+	elseif destination == "maths_exam" or destination == "gaming_tournament" then
+		shop:close()
+		targeting:close()
+		hud:showDestination(destination)
+	else
+		-- Presentation-only fallback keeps an unrecognised town binding useful.
+		shop:openDestination("items")
+	end
+end)
 
 task.spawn(function()
 	net:start()
@@ -138,7 +158,12 @@ end)
 			net.fixtureSim:simulateOutcome("major_benefit")
 		elseif input.KeyCode == Enum.KeyCode.C then
 			net.fixtureSim:simulateCompetition("announced")
-		elseif input.KeyCode == Enum.KeyCode.R then
-			net.fixtureSim:simulateCompetition("resolved")
-		end
-	end)
+			elseif input.KeyCode == Enum.KeyCode.R then
+				net.fixtureSim:simulateCompetition("resolved")
+			end
+		end)
+
+script.Destroying:Connect(function()
+	promptConnection:Disconnect()
+	audio:destroy()
+end)

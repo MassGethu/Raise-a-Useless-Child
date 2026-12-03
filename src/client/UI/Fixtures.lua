@@ -33,15 +33,15 @@ function Fixtures:publish()
 	self.store:apply({
 		revision = self.revision,
 		ready = self.ready,
-		plotId = 1,
-		cash = self.cash,
-		menace = self.menace,
-		ownedItems = self.owned,
-		sabotageCharges = self.charges,
-		activityId = self.activity,
-		activeItemId = self.activeItem,
-		protection = self.protection,
-		competition = self.competition,
+		plotId = self.ready and 1 or nil,
+		cash = self.ready and self.cash or 0,
+		menace = self.ready and self.menace or 0,
+		ownedItems = self.ready and self.owned or {},
+		sabotageCharges = self.ready and self.charges or {},
+		activityId = self.ready and self.activity or nil,
+		activeItemId = self.ready and self.activeItem or nil,
+		protection = self.ready and self.protection or nil,
+		competition = self.ready and self.competition or { phase = "idle" },
 	})
 end
 
