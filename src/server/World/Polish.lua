@@ -28,16 +28,7 @@ function Polish.apply(world: Model)
   local id=plot:GetAttribute("PlotId") :: number
   local centre=plot.Lot.Position
   local frame=CFrame.new(centre.X,0,centre.Z)*CFrame.Angles(0,if id<=4 then math.pi else 0,0)
-  P.part(plot,"Chimney",Vector3.new(1.8,5,1.8),frame*CFrame.new(5,14,10),Color3.fromRGB(171,108,86),Enum.Material.Brick)
-  for _,x in {-4.7,4.7} do P.part(plot,"PorchColumn",Vector3.new(.45,7.1,.45),frame*CFrame.new(x,4.4,-3.1),WHITE,Enum.Material.SmoothPlastic) end
-  P.part(plot,"PorchCanopy",Vector3.new(11.8,.4,5.4),frame*CFrame.new(0,8,-1.7),DARK,Enum.Material.Slate)
-  for _,x in {-5.2,5.2} do
-   P.part(plot,"WindowMullion",Vector3.new(.16,2.8,.15),frame*CFrame.new(x,7,.48),WHITE,Enum.Material.SmoothPlastic,nil,false)
-   P.part(plot,"WindowCrossbar",Vector3.new(3.4,.16,.15),frame*CFrame.new(x,7,.48),WHITE,Enum.Material.SmoothPlastic,nil,false)
-  end
-  for x=-16,16,2 do if math.abs(x)>4 then
-   P.part(plot,"Picket",Vector3.new(.5,2.2,.35),frame*CFrame.new(x,1.2,-15),WHITE,Enum.Material.Wood)
-  end end
+  -- Houses owns the complete exterior; only yard/path details remain here.
   P.part(plot,"FrontWalk",Vector3.new(6,.12,12),frame*CFrame.new(0,.56,-9),Color3.fromRGB(227,215,186),Enum.Material.Concrete,nil,false)
   P.tree(detail,Vector3.new(centre.X-16,0,centre.Z+1),.85,Color3.fromRGB(76,150,85))
  end
