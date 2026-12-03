@@ -218,11 +218,12 @@ function Runtime:_pruneAbuseState(now)
 end
 
 function Runtime:_publish(session)
-	local ok, err = pcall(self._deps.publish, session)
-	if not ok then
-		warnMessage("publish failed: " .. tostring(err))
+		local ok, err = pcall(self._deps.publish, session)
+		if not ok then
+			warnMessage("publish failed: " .. tostring(err))
+		end
+		return ok
 	end
-end
 
 function Runtime:_notify(session, notice)
 	local ok, err = pcall(self._deps.notify, session, notice)
@@ -232,21 +233,27 @@ function Runtime:_notify(session, notice)
 end
 
 function Runtime:_expireState(session, state, now)
-	local changed = false
-	if state.defence ~= nil and now >= state.defence.expiresAt then
-		state.defence = nil
-		changed = true
+		local changed = false
+		if state.defence ~= nil and now >= state.defence.expiresAt then
+			state.defence = nil
+			changed = true
+		end
+		if state.starterProtectionUntil ~= nil and now >= state.starterProtectionUntil then
+			state.starterProtectionUntil = nil
+			state.starterProtectionEndsAt = nil
+			changed = true
+		end
+		if changed then
+			state.publishDirty = true
+		end
+		if state.publishDirty then
+			state.publishDirty = false
+			if not self:_publish(session) then
+				state.publishDirty = true
+			end
+		end
+		return changed
 	end
-	if state.starterProtectionUntil ~= nil and now >= state.starterProtectionUntil then
-		state.starterProtectionUntil = nil
-		state.starterProtectionEndsAt = nil
-		changed = true
-	end
-	if changed then
-		self:_publish(session)
-	end
-	return changed
-end
 
 function Runtime:_activeProtection(session, state, now)
 	self:_expireState(session, state, now)
@@ -610,32 +617,51 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 	end
 
 function Runtime:activateDefence(session, defenceId)
-	if not self:_isActiveReadySession(session) then
-		return false, "NOT_READY"
-	end
-	if type(defenceId) ~= "string" or self._tuning.defences[defenceId] == nil then
-		return false, "UNKNOWN_ITEM"
+		if not self:_isActiveReadySession(session) then
+			return false, "NOT_READY"
+		end
+		if type(defenceId) ~= "string" or self._tuning.defences[defenceId] == nil then
+			return false, "UNKNOWN_ITEM"
+		end
+		if self._inFlightByUserId[session.userId] then
+			return false, "UNAVAILABLE"
+		end
+
+		self._inFlightByUserId[session.userId] = true
+		local runOk, ok, code = pcall(self._activateDefenceFenced, self, session, defenceId)
+		self._inFlightByUserId[session.userId] = nil
+		if not runOk then
+			warnMessage("activateDefence failed unexpectedly: " .. tostring(ok))
+			return false, "UNAVAILABLE"
+		end
+		return ok, code
 	end
 
-	local now = self._clock()
-	local state = self:_ensureSessionState(session, now, self._serverTime())
-	self:_expireState(session, state, now)
-	if state.defence ~= nil then
-		return false, "PROTECTED"
-	end
+	function Runtime:_activateDefenceFenced(session, defenceId)
+		local now = self._clock()
+		local state = self:_ensureSessionState(session, now, self._serverTime())
+		self:_expireState(session, state, now)
+		if state.defence ~= nil then
+			return false, "PROTECTED"
+		end
 
-	local spent, spendCode = self._deps.economy.spendDefence(session, defenceId)
-	if not spent then
-		return false, spendCode or "INSUFFICIENT_FUNDS"
-	end
+		local spent, spendCode = self._deps.economy.spendDefence(session, defenceId)
+		if not spent then
+			return false, spendCode or "INSUFFICIENT_FUNDS"
+		end
+		if not self:_isActiveReadySession(session) or self._sessions[session.id] ~= state then
+			warnMessage("Session became inactive during spendDefence for user " .. tostring(session.userId))
+			return false, "NOT_READY"
+		end
 
-	local duration = self._tuning.defences[defenceId].durationSeconds
-	state.defence = {
-		kind = defenceId,
-		expiresAt = now + duration,
-		endsAt = self._serverTime() + duration,
-	}
-	if defenceId == "shield" then
+		local duration = self._tuning.defences[defenceId].durationSeconds
+		state.defence = {
+			kind = defenceId,
+			expiresAt = now + duration,
+			endsAt = self._serverTime() + duration,
+		}
+		state.publishDirty = false
+		if defenceId == "shield" then
 			local npcOk, npcResult = pcall(self._deps.npc.clearDisruption, session)
 			if not npcOk then
 				warnMessage(

@@ -772,7 +772,7 @@ function Service.commitSabotage(attacker: any, target: any, plan: any): (boolean
 	end
 
 	local transactionId = plan.transactionId
-	if type(transactionId) ~= "string" or transactionId == "" or #transactionId > 128 then
+	if type(transactionId) ~= "string" or transactionId == "" or #transactionId > 128 or string.find(transactionId, "[%c]") ~= nil then
 		return false, "INVALID_REQUEST", nil
 	end
 	local itemId = plan.itemId
