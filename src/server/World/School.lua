@@ -35,9 +35,20 @@ local CHALKBOARD_GREEN = Color3.fromRGB(42, 88, 62)
 local TECH_BLUE = Color3.fromRGB(34, 68, 112)
 local LOCKER_BLUE = Color3.fromRGB(68, 122, 186)
 local LOCKER_YELLOW = Color3.fromRGB(236, 188, 66)
-local FLOOR_LIGHT = Color3.fromRGB(238, 228, 204)
-local FLOOR_TAN = Color3.fromRGB(214, 194, 158)
-local WALL_INT = Color3.fromRGB(244, 236, 214)
+local FLOOR_LIGHT = Color3.fromRGB(238, 236, 230)
+local FLOOR_TAN = Color3.fromRGB(204, 206, 212)
+local TERRAZZO_INLAY = Color3.fromRGB(168, 174, 184)
+local WALL_INT = Color3.fromRGB(246, 244, 240)
+local CEILING_LIGHT = Color3.fromRGB(232, 234, 238)
+local WOOD_FRAME = Color3.fromRGB(168, 122, 74)
+local LOCKER_STEEL = Color3.fromRGB(48, 78, 118)
+local LOCKER_DARK = Color3.fromRGB(34, 56, 86)
+local COVE_BASE = Color3.fromRGB(46, 52, 62)
+local CHROME = Color3.fromRGB(196, 202, 210)
+local WHITEBOARD = Color3.fromRGB(246, 248, 250)
+local SCREEN_BLUE = Color3.fromRGB(108, 216, 244)
+local CHARCOAL_RUG = Color3.fromRGB(72, 78, 88)
+local YELLOW_CHAIR = Color3.fromRGB(244, 206, 54)
 local WAINSCOT = Color3.fromRGB(214, 198, 168)
 local RUG_BLUE = Color3.fromRGB(72, 118, 168)
 local RUG_RED = Color3.fromRGB(168, 76, 68)
@@ -570,19 +581,66 @@ end
 local function addStudentDesk(parent: Instance, pos: Vector3, yawDeg: number)
 	local m = P.model(parent, "StudentDesk")
 	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(yawDeg), 0)
-	box(m, "DeskTop", Vector3.new(2.8, 0.22, 1.8), cf * CFrame.new(0, 2.35, 0), WOOD_LIGHT, Enum.Material.Wood, nil, true)
+	-- Dougherty Valley birch desktop + steel under-desk bookbox + dark metal legs
+	box(m, "DeskTop", Vector3.new(2.85, 0.2, 1.85), cf * CFrame.new(0, 2.38, 0), WOOD_LIGHT, Enum.Material.Wood, nil, true)
+	trim(m, "BookBox", Vector3.new(2.3, 0.42, 1.4), cf * CFrame.new(0, 2.08, 0), CHROME, Enum.Material.Metal)
 	for _, dx in { -1.15, 1.15 } do
 		for _, dz in { -0.7, 0.7 } do
-			trim(m, "DeskLeg", Vector3.new(0.16, 2.25, 0.16), cf * CFrame.new(dx, 1.12, dz), IRON, Enum.Material.Metal)
+			trim(m, "DeskLeg", Vector3.new(0.15, 2.28, 0.15), cf * CFrame.new(dx, 1.14, dz), IRON, Enum.Material.Metal)
 		end
 	end
-	trim(m, "Notebook", Vector3.new(0.95, 0.08, 0.7), cf * CFrame.new(-0.2, 2.5, 0.05), WHITE)
-	-- Chair tucked neatly behind desk (+Z in local space)
-	trim(m, "ChairSeat", Vector3.new(1.5, 0.18, 1.4), cf * CFrame.new(0, 1.35, 1.25), WOOD, Enum.Material.Wood)
-	trim(m, "ChairBack", Vector3.new(1.5, 1.2, 0.18), cf * CFrame.new(0, 2.05, 1.88), WOOD, Enum.Material.Wood)
+	trim(m, "ExamSheet", Vector3.new(0.95, 0.05, 0.72), cf * CFrame.new(-0.15, 2.51, 0.05), WHITE)
+	-- Navy student chair with brushed chrome legs tucked neatly behind desk (+Z in local space)
+	trim(m, "ChairSeat", Vector3.new(1.5, 0.18, 1.4), cf * CFrame.new(0, 1.38, 1.25), LOCKER_STEEL, Enum.Material.SmoothPlastic)
+	trim(m, "ChairBack", Vector3.new(1.5, 1.25, 0.18), cf * CFrame.new(0, 2.1, 1.88), LOCKER_STEEL, Enum.Material.SmoothPlastic)
 	for _, dx in { -0.62, 0.62 } do
-		trim(m, "ChairLegF", Vector3.new(0.14, 1.32, 0.14), cf * CFrame.new(dx, 0.66, 0.68), IRON, Enum.Material.Metal)
-		trim(m, "ChairLegB", Vector3.new(0.14, 2.55, 0.14), cf * CFrame.new(dx, 1.28, 1.85), IRON, Enum.Material.Metal)
+		trim(m, "ChairLegF", Vector3.new(0.13, 1.35, 0.13), cf * CFrame.new(dx, 0.68, 0.68), CHROME, Enum.Material.Metal)
+		trim(m, "ChairLegB", Vector3.new(0.13, 2.58, 0.13), cf * CFrame.new(dx, 1.29, 1.85), CHROME, Enum.Material.Metal)
+	end
+end
+
+local function addYellowChair(parent: Instance, pos: Vector3, yawDeg: number)
+	local m = P.model(parent, "YellowStudyChair")
+	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	trim(m, "Seat", Vector3.new(1.55, 0.2, 1.45), cf * CFrame.new(0, 1.4, 0), YELLOW_CHAIR, Enum.Material.SmoothPlastic)
+	trim(m, "Back", Vector3.new(1.55, 1.35, 0.2), cf * CFrame.new(0, 2.15, 0.65), YELLOW_CHAIR, Enum.Material.SmoothPlastic)
+	for _, dx in { -0.62, 0.62 } do
+		for _, dz in { -0.56, 0.56 } do
+			trim(m, "Leg", Vector3.new(0.13, 1.38, 0.13), cf * CFrame.new(dx, 0.69, dz), CHROME, Enum.Material.Metal)
+		end
+	end
+end
+
+local function addWoodDoorFrame(parent: Instance, x: number, zCenter: number, floorY: number, openWidth: number, openHeight: number, plaqueText: string, plaqueFace: Enum.NormalId)
+	local m = P.model(parent, "WoodDoorFrame")
+	local jambThick = 0.34
+	local depth = 0.96
+	trim(m, "JambSouth", Vector3.new(depth, openHeight, jambThick), CFrame.new(x, floorY + openHeight * 0.5, zCenter + openWidth * 0.5), WOOD_FRAME, Enum.Material.Wood)
+	trim(m, "JambNorth", Vector3.new(depth, openHeight, jambThick), CFrame.new(x, floorY + openHeight * 0.5, zCenter - openWidth * 0.5), WOOD_FRAME, Enum.Material.Wood)
+	trim(m, "Header", Vector3.new(depth, 0.38, openWidth + jambThick * 2), CFrame.new(x, floorY + openHeight + 0.19, zCenter), WOOD_FRAME, Enum.Material.Wood)
+	local offsetX = if plaqueFace == Enum.NormalId.Right then 0.52 else -0.52
+	local plaque = trim(m, "RoomPlaque", Vector3.new(0.14, 1.05, 4.8), CFrame.new(x + offsetX, floorY + openHeight + 1.05, zCenter), LOCKER_STEEL)
+	addSurfaceText(plaque, plaqueFace, plaqueText, WHITE, 46, INK)
+end
+
+local function addLockerBank(parent: Instance, bankName: string, startX: number, floorY: number, zPos: number, count: number, startNum: number)
+	local bank = P.model(parent, bankName)
+	local lockerW = 1.48
+	local totalW = count * lockerW
+	local midX = startX + totalW * 0.5
+	box(bank, "LockerBase", Vector3.new(totalW + 0.2, 0.45, 1.48), CFrame.new(midX, floorY + 0.225, zPos), COVE_BASE, Enum.Material.SmoothPlastic, nil, true)
+	box(bank, "LockerBody", Vector3.new(totalW, 6.4, 1.42), CFrame.new(midX, floorY + 3.65, zPos), LOCKER_STEEL, Enum.Material.Metal, nil, true)
+	trim(bank, "LockerTopTrim", Vector3.new(totalW + 0.3, 0.32, 1.56), CFrame.new(midX, floorY + 7.0, zPos), WOOD_FRAME, Enum.Material.Wood)
+	for i = 0, count - 1 do
+		local lx = startX + (i + 0.5) * lockerW
+		trim(bank, "Seam", Vector3.new(0.05, 6.3, 0.06), CFrame.new(lx - lockerW * 0.5, floorY + 3.65, zPos + 0.72), LOCKER_DARK)
+		trim(bank, "VentTop", Vector3.new(0.88, 0.36, 0.06), CFrame.new(lx, floorY + 5.95, zPos + 0.72), LOCKER_DARK)
+		trim(bank, "VentLow", Vector3.new(0.88, 0.32, 0.06), CFrame.new(lx, floorY + 1.35, zPos + 0.72), LOCKER_DARK)
+		trim(bank, "Handle", Vector3.new(0.14, 0.52, 0.12), CFrame.new(lx + 0.46, floorY + 3.8, zPos + 0.75), CHROME, Enum.Material.Metal)
+		local plate = trim(bank, "NumPlate", Vector3.new(0.46, 0.24, 0.05), CFrame.new(lx, floorY + 6.42, zPos + 0.72), WHITE)
+		if i % 2 == 0 then
+			addSurfaceText(plate, Enum.NormalId.Back, tostring(startNum + i), INK, 64)
+		end
 	end
 end
 
@@ -614,11 +672,12 @@ local function addBookshelf(parent: Instance, cf: CFrame, width: number, height:
 end
 
 local function addCeilingLight(parent: Instance, pos: Vector3)
-	local panel = trim(parent, "CeilingLight", Vector3.new(5.4, 0.16, 2.4), CFrame.new(pos), Color3.fromRGB(255, 246, 224), Enum.Material.Neon)
+	trim(parent, "LightHousing", Vector3.new(6.8, 0.18, 1.65), CFrame.new(pos + Vector3.new(0, 0.06, 0)), CHROME, Enum.Material.Metal)
+	local panel = trim(parent, "CeilingLight", Vector3.new(6.5, 0.14, 1.35), CFrame.new(pos), Color3.fromRGB(255, 250, 238), Enum.Material.Neon)
 	local pt = Instance.new("PointLight")
-	pt.Color = Color3.fromRGB(255, 244, 220)
-	pt.Brightness = 0.82
-	pt.Range = 22
+	pt.Color = Color3.fromRGB(255, 248, 234)
+	pt.Brightness = 0.85
+	pt.Range = 24
 	pt.Shadows = true
 	pt.Parent = panel
 end
@@ -630,29 +689,32 @@ local function addStandardClassroom(
 	centerZ: number,
 	floorY: number,
 	boardTitle: string,
-	boardColor: Color3,
+	_boardColor: Color3,
 	faceEast: boolean
 )
 	local room = P.model(parent, name)
-	-- faceEast = true means chalkboard is on west wall (originX - 9.4) and desks face west (yaw = 90)
-	-- faceEast = false means chalkboard is on east wall (originX + 9.4) and desks face east (yaw = -90)
 	local dir = if faceEast then 1 else -1
 	local boardX = originX - dir * 9.8
 	local boardFace = if faceEast then Enum.NormalId.Right else Enum.NormalId.Left
 
-	trim(room, "ChalkboardFrame", Vector3.new(0.32, 4.8, 10.6), CFrame.new(boardX, floorY + 5.6, centerZ), WOOD, Enum.Material.Wood)
-	local board = trim(room, "Chalkboard", Vector3.new(0.24, 4.2, 10.0), CFrame.new(boardX + dir * 0.12, floorY + 5.6, centerZ), boardColor, Enum.Material.Slate)
-	addSurfaceText(board, boardFace, boardTitle, WHITE, 30, nil, Enum.TextXAlignment.Center)
-	trim(room, "ChalkLedge", Vector3.new(0.45, 0.18, 10.2), CFrame.new(boardX + dir * 0.28, floorY + 3.3, centerZ), WOOD_LIGHT, Enum.Material.Wood)
+	-- Dougherty Valley broad aluminum-framed whiteboard with marker tray & dry-erase markers
+	trim(room, "WhiteboardFrame", Vector3.new(0.28, 4.9, 11.4), CFrame.new(boardX, floorY + 5.6, centerZ), CHROME, Enum.Material.Metal)
+	local board = trim(room, "Whiteboard", Vector3.new(0.22, 4.4, 10.9), CFrame.new(boardX + dir * 0.1, floorY + 5.6, centerZ), WHITEBOARD, Enum.Material.SmoothPlastic)
+	addSurfaceText(board, boardFace, boardTitle, INK, 30, nil, Enum.TextXAlignment.Center)
+	trim(room, "MarkerTray", Vector3.new(0.42, 0.16, 10.9), CFrame.new(boardX + dir * 0.28, floorY + 3.32, centerZ), CHROME, Enum.Material.Metal)
+	trim(room, "MarkerRed", Vector3.new(0.14, 0.14, 0.65), CFrame.new(boardX + dir * 0.36, floorY + 3.45, centerZ - 1.2), US_RED)
+	trim(room, "MarkerBlue", Vector3.new(0.14, 0.14, 0.65), CFrame.new(boardX + dir * 0.36, floorY + 3.45, centerZ - 0.3), LOCKER_STEEL)
+	trim(room, "MarkerBlack", Vector3.new(0.14, 0.14, 0.65), CFrame.new(boardX + dir * 0.36, floorY + 3.45, centerZ + 0.6), INK)
 
-	-- Teacher desk
+	-- Warm wood teacher desk with desktop workstation monitor & exam binder
 	local tDeskX = boardX + dir * 3.4
-	box(room, "TeacherDesk", Vector3.new(2.5, 2.7, 4.8), CFrame.new(tDeskX, floorY + 1.35, centerZ), WOOD_DARK, Enum.Material.Wood, nil, true)
-	trim(room, "TeacherDeskTop", Vector3.new(2.8, 0.22, 5.1), CFrame.new(tDeskX, floorY + 2.78, centerZ), WOOD, Enum.Material.Wood)
-	P.ball(room, "TeacherApple", 0.42, CFrame.new(tDeskX + dir * 0.4, floorY + 3.1, centerZ + 1.4), US_RED, Enum.Material.SmoothPlastic, nil, false)
-	trim(room, "BookStack", Vector3.new(0.95, 0.52, 1.25), CFrame.new(tDeskX - dir * 0.2, floorY + 3.15, centerZ - 1.3), FLAG_BLUE)
+	box(room, "TeacherDesk", Vector3.new(2.5, 2.7, 5.0), CFrame.new(tDeskX, floorY + 1.35, centerZ), WOOD_DARK, Enum.Material.Wood, nil, true)
+	trim(room, "TeacherDeskTop", Vector3.new(2.85, 0.22, 5.3), CFrame.new(tDeskX, floorY + 2.78, centerZ), WOOD_FRAME, Enum.Material.Wood)
+	trim(room, "TeacherMonitor", Vector3.new(0.16, 1.2, 1.85), CFrame.new(tDeskX - dir * 0.4, floorY + 3.65, centerZ - 1.1), INK)
+	trim(room, "TeacherScreen", Vector3.new(0.18, 1.0, 1.65), CFrame.new(tDeskX - dir * 0.36, floorY + 3.65, centerZ - 1.1), SCREEN_BLUE, Enum.Material.Neon)
+	trim(room, "ExamBinder", Vector3.new(1.05, 0.48, 1.35), CFrame.new(tDeskX + dir * 0.2, floorY + 3.12, centerZ + 1.35), LOCKER_STEEL)
 
-	-- 6 Student desks (2 rows × 3 columns, ~1.2x spacious room layout)
+	-- 6 Student desks (2 rows × 3 columns, ~1.2x spacious room layout with clear central aisle)
 	local deskYaw = if faceEast then 90 else -90
 	for _, r in { 1, 2 } do
 		local dx = boardX + dir * (7.8 + (r - 1) * 4.8)
@@ -669,8 +731,10 @@ local function buildInterior(school: Model)
 	-- === FLOOR SLABS & CEILINGS ===
 	-- Ground floor marble finish strip (solid foundation sits at FLOOR1_Y = 2.0)
 	trim(interior, "Floor1Finish", Vector3.new(86.8, 0.06, 29.8), CFrame.new(CX, FLOOR1_Y + 0.03, -73.5), FLOOR_LIGHT, Enum.Material.Marble)
-	-- Accent floor runner bands down the corridors
+	-- St. Bede terrazzo corridor runner bands with crisp twin inlay lines (Floor 1 & Floor 2)
 	trim(interior, "Floor1CorridorBand", Vector3.new(85.0, 0.07, 4.2), CFrame.new(CX, FLOOR1_Y + 0.04, -73.5), FLOOR_TAN, Enum.Material.Marble)
+	trim(interior, "Floor1InlayN", Vector3.new(85.0, 0.075, 0.22), CFrame.new(CX, FLOOR1_Y + 0.045, -75.65), TERRAZZO_INLAY, Enum.Material.Marble)
+	trim(interior, "Floor1InlayS", Vector3.new(85.0, 0.075, 0.22), CFrame.new(CX, FLOOR1_Y + 0.045, -71.35), TERRAZZO_INLAY, Enum.Material.Marble)
 
 	-- Second Floor structural slab (top = FLOOR2_Y = 14.5) leaving a grand open atrium stairwell opening at X: 54..74, Z: -85..-69
 	-- Left wing Floor 2 slab (X: 20.5..54.0, Z: -88.5..-58.5)
@@ -683,9 +747,9 @@ local function buildInterior(school: Model)
 	box(interior, "Floor2RearLanding", Vector3.new(20.0, 0.55, 4.0), CFrame.new(CX, FLOOR2_Y - 0.275, -86.5), FLOOR_LIGHT, Enum.Material.Marble, nil, true)
 
 	-- Top ceilings above Floor 2
-	box(interior, "CeilingMain", Vector3.new(43.2, 0.45, 30.0), CFrame.new(CX, 26.2, -73.5), WALL_INT, Enum.Material.SmoothPlastic, nil, false)
-	box(interior, "CeilingLeft", Vector3.new(21.6, 0.45, 30.0), CFrame.new(31.2, 24.8, -73.5), WALL_INT, Enum.Material.SmoothPlastic, nil, false)
-	box(interior, "CeilingRight", Vector3.new(21.6, 0.45, 30.0), CFrame.new(96.8, 24.8, -73.5), WALL_INT, Enum.Material.SmoothPlastic, nil, false)
+	box(interior, "CeilingMain", Vector3.new(43.2, 0.45, 30.0), CFrame.new(CX, 26.2, -73.5), CEILING_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+	box(interior, "CeilingLeft", Vector3.new(21.6, 0.45, 30.0), CFrame.new(31.2, 24.8, -73.5), CEILING_LIGHT, Enum.Material.SmoothPlastic, nil, false)
+	box(interior, "CeilingRight", Vector3.new(21.6, 0.45, 30.0), CFrame.new(96.8, 24.8, -73.5), CEILING_LIGHT, Enum.Material.SmoothPlastic, nil, false)
 
 	-- Interior lighting across both floors
 	for _, fy in { FLOOR2_Y - 0.7, 24.5 } do
@@ -732,7 +796,7 @@ local function buildInterior(school: Model)
 	end
 
 	-- === INTERIOR PARTITION WALLS WITH WIDE 7-STUD OPEN DOORWAYS (BOTH FLOORS) ===
-	local function buildWingPartitions(floorY: number, height: number, tag: string)
+	local function buildWingPartitions(floorY: number, height: number, tag: string, plaques: { leftFront: string, leftBack: string, rightFront: string, rightBack: string })
 		local p = P.model(interior, "Partitions_" .. tag)
 		-- East-west divider between front wing room (Z:-73..-58.5) and back wing room (Z:-88.5..-74)
 		for _, wx in { 31.0, 97.0 } do
@@ -744,29 +808,69 @@ local function buildInterior(school: Model)
 			box(p, "HallWallMid", Vector3.new(0.75, height, 8.6), CFrame.new(hx, floorY + height * 0.5, -73.5), WALL_INT, Enum.Material.SmoothPlastic, nil, true)
 			box(p, "HallWallBack", Vector3.new(0.75, height, 3.8), CFrame.new(hx, floorY + height * 0.5, -86.6), WALL_INT, Enum.Material.SmoothPlastic, nil, true)
 			for _, dz in { -65.7, -81.3 } do
-				box(p, "DoorHeader", Vector3.new(0.85, height - 8.8, 7.2), CFrame.new(hx, floorY + 8.8 + (height - 8.8) * 0.5, dz), CREAM, Enum.Material.SmoothPlastic, nil, false)
-				trim(p, "DoorFrameTop", Vector3.new(0.95, 0.3, 7.2), CFrame.new(hx, floorY + 8.8, dz), WOOD_LIGHT, Enum.Material.Wood)
+				box(p, "DoorHeader", Vector3.new(0.82, height - 8.4, 7.2), CFrame.new(hx, floorY + 8.4 + (height - 8.4) * 0.5, dz), WALL_INT, Enum.Material.SmoothPlastic, nil, false)
+				local face = if hx == 42.0 then Enum.NormalId.Right else Enum.NormalId.Left
+				local text = if hx == 42.0
+					then (if dz > -73.5 then plaques.leftFront else plaques.leftBack)
+					else (if dz > -73.5 then plaques.rightFront else plaques.rightBack)
+				addWoodDoorFrame(p, hx, dz, floorY, 7.0, 8.2, text, face)
 			end
 		end
 	end
-	buildWingPartitions(FLOOR1_Y, 12.0, "F1")
-	buildWingPartitions(FLOOR2_Y, 10.5, "F2")
+	buildWingPartitions(FLOOR1_Y, 12.0, "F1", {
+		leftFront = "ROOM 101 · MATHS",
+		leftBack = "ROOM 102 · SCIENCE",
+		rightFront = "SCHOOL LIBRARY",
+		rightBack = "ART & MUSIC",
+	})
+	buildWingPartitions(FLOOR2_Y, 10.5, "F2", {
+		leftFront = "ROOM 201 · ENGLISH",
+		leftBack = "COMPUTER LAB",
+		rightFront = "ROOM 203 · HISTORY",
+		rightBack = "PRINCIPAL'S OFFICE",
+	})
 
-	-- === FLOOR 1: GRAND ENTRANCE LOBBY ===
+	-- === FLOOR 1: BURGES-INSPIRED GRAND RECEPTION LOBBY ===
 	local lobby = P.model(interior, "Floor1_Lobby")
-	trim(lobby, "LobbyRunner", Vector3.new(8.2, 0.08, 9.6), CFrame.new(CX, FLOOR1_Y + 0.08, -63.8), RUG_BLUE, Enum.Material.Fabric)
-	trim(lobby, "LobbyRunnerTrim", Vector3.new(8.6, 0.05, 10.0), CFrame.new(CX, FLOOR1_Y + 0.06, -63.8), RUG_BORDER, Enum.Material.Fabric)
+	-- Terrazzo entrance inlay + dark welcome mat leading straight to the grand staircase
+	trim(lobby, "ReceptionInlay", Vector3.new(13.2, 0.05, 9.8), CFrame.new(CX, FLOOR1_Y + 0.05, -63.8), FLOOR_TAN, Enum.Material.Marble)
+	trim(lobby, "ReceptionBorder", Vector3.new(13.6, 0.04, 10.2), CFrame.new(CX, FLOOR1_Y + 0.04, -63.8), TERRAZZO_INLAY, Enum.Material.Marble)
+	trim(lobby, "WelcomeMat", Vector3.new(8.8, 0.07, 2.8), CFrame.new(CX, FLOOR1_Y + 0.07, -59.8), LOCKER_DARK, Enum.Material.Fabric)
 
-	-- Reception Desk on left side of lobby (leaving clear path to grand staircase)
-	box(lobby, "ReceptionDesk", Vector3.new(7.4, 3.1, 2.3), CFrame.new(50.5, FLOOR1_Y + 1.55, -67.5), WOOD, Enum.Material.WoodPlanks, nil, true)
-	trim(lobby, "ReceptionCounter", Vector3.new(7.8, 0.24, 2.7), CFrame.new(50.5, FLOOR1_Y + 3.18, -67.5), CREAM)
-	P.ball(lobby, "DeskApple", 0.44, CFrame.new(52.5, FLOOR1_Y + 3.52, -67.3), US_RED, Enum.Material.SmoothPlastic, nil, false)
-	P.cylinder(lobby, "DeskBell", Vector3.new(0.55, 0.25, 0.55), CFrame.new(50.5, FLOOR1_Y + 3.42, -67.0), GOLD, Enum.Material.Metal, nil, false)
+	-- Burges-style staffed reception desk on left side of lobby (leaving wide clear path to grand staircase)
+	local rDesk = P.model(lobby, "ReceptionDesk")
+	local rx0, rz0 = 50.5, -66.8
+	box(rDesk, "DeskBase", Vector3.new(9.0, 3.1, 2.4), CFrame.new(rx0, FLOOR1_Y + 1.55, rz0), WOOD_DARK, Enum.Material.Wood, nil, true)
+	trim(rDesk, "DeskToeKick", Vector3.new(8.8, 0.35, 2.52), CFrame.new(rx0, FLOOR1_Y + 0.18, rz0), COVE_BASE)
+	for i = -4, 4 do
+		trim(rDesk, "WoodSlat", Vector3.new(0.72, 2.5, 0.16), CFrame.new(rx0 + i * 0.94, FLOOR1_Y + 1.65, rz0 + 1.24), WOOD_FRAME, Enum.Material.WoodPlanks)
+	end
+	trim(rDesk, "CounterTop", Vector3.new(9.4, 0.24, 2.8), CFrame.new(rx0, FLOOR1_Y + 3.18, rz0), WHITE, Enum.Material.Marble)
+	trim(rDesk, "TransactionLedge", Vector3.new(6.2, 0.22, 0.92), CFrame.new(rx0, FLOOR1_Y + 3.85, rz0 + 0.95), WOOD_LIGHT, Enum.Material.Wood)
+	trim(rDesk, "LedgeSupportL", Vector3.new(0.22, 0.58, 0.55), CFrame.new(rx0 - 2.8, FLOOR1_Y + 3.5, rz0 + 0.95), CHROME, Enum.Material.Metal)
+	trim(rDesk, "LedgeSupportR", Vector3.new(0.22, 0.58, 0.55), CFrame.new(rx0 + 2.8, FLOOR1_Y + 3.5, rz0 + 0.95), CHROME, Enum.Material.Metal)
+	-- Desktop workstation on reception desk
+	trim(rDesk, "MonitorStand", Vector3.new(0.85, 0.55, 0.45), CFrame.new(rx0 - 1.8, FLOOR1_Y + 3.52, rz0 - 0.1), INK)
+	trim(rDesk, "MonitorFrame", Vector3.new(2.2, 1.35, 0.16), CFrame.new(rx0 - 1.8, FLOOR1_Y + 4.35, rz0 - 0.1), INK)
+	trim(rDesk, "MonitorScreen", Vector3.new(2.0, 1.15, 0.18), CFrame.new(rx0 - 1.8, FLOOR1_Y + 4.35, rz0 - 0.18), SCREEN_BLUE, Enum.Material.Neon)
+	trim(rDesk, "Keyboard", Vector3.new(1.5, 0.08, 0.55), CFrame.new(rx0 - 1.8, FLOOR1_Y + 3.34, rz0 - 0.7), INK)
+	trim(rDesk, "DeskPhone", Vector3.new(0.65, 0.28, 0.72), CFrame.new(rx0 + 1.4, FLOOR1_Y + 3.42, rz0 - 0.35), INK)
+	trim(rDesk, "SignInBinder", Vector3.new(1.1, 0.14, 0.85), CFrame.new(rx0 + 1.8, FLOOR1_Y + 4.02, rz0 + 0.95), LOCKER_STEEL)
+	trim(rDesk, "StaffChairBase", Vector3.new(1.4, 0.16, 1.4), CFrame.new(rx0 - 0.5, FLOOR1_Y + 0.18, rz0 - 1.8), INK)
+	P.cylinder(rDesk, "StaffChairStem", Vector3.new(0.22, 1.3, 0.22), CFrame.new(rx0 - 0.5, FLOOR1_Y + 0.85, rz0 - 1.8), CHROME, Enum.Material.Metal, nil, false)
+	trim(rDesk, "StaffChairSeat", Vector3.new(1.65, 0.24, 1.55), CFrame.new(rx0 - 0.5, FLOOR1_Y + 1.55, rz0 - 1.8), LOCKER_STEEL, Enum.Material.Fabric)
+	trim(rDesk, "StaffChairBack", Vector3.new(1.6, 1.75, 0.24), CFrame.new(rx0 - 0.5, FLOOR1_Y + 2.55, rz0 - 2.48), LOCKER_STEEL, Enum.Material.Fabric)
 
-	-- PENCILBROOK SCHOOL Banner mounted prominently on the Floor 2 Front Balcony facing the entrance
-	local crest = trim(lobby, "SchoolCrestBoard", Vector3.new(12.4, 3.2, 0.24), CFrame.new(CX, FLOOR2_Y + 1.4, -68.8), FLAG_BLUE)
-	trim(lobby, "SchoolCrestFrame", Vector3.new(13.0, 3.65, 0.18), CFrame.new(CX, FLOOR2_Y + 1.4, -68.86), GOLD, Enum.Material.Metal)
-	addSurfaceText(crest, Enum.NormalId.Back, "PENCILBROOK SCHOOL", WHITE, 36, INK)
+	-- PENCILBROOK SCHOOL · RECEPTION navy & warm-wood framed bulkhead on the Floor 2 Front Balcony facing the entrance
+	local crest = trim(lobby, "SchoolCrestBoard", Vector3.new(14.4, 2.7, 0.26), CFrame.new(CX, FLOOR2_Y + 1.4, -68.8), LOCKER_STEEL)
+	trim(lobby, "SchoolCrestFrame", Vector3.new(14.9, 3.1, 0.2), CFrame.new(CX, FLOOR2_Y + 1.4, -68.88), WOOD_FRAME, Enum.Material.WoodPlanks)
+	addSurfaceText(crest, Enum.NormalId.Back, "PENCILBROOK SCHOOL · RECEPTION", WHITE, 42, INK)
+
+	-- Potted lobby plants framing the front entrance interior
+	for _, px in { 56.2, 71.8 } do
+		P.cylinder(lobby, "PlanterPot", Vector3.new(1.5, 1.7, 1.5), CFrame.new(px, FLOOR1_Y + 0.85, -59.5), FLOOR_TAN, Enum.Material.Concrete, nil, true)
+		P.ball(lobby, "PlantFoliage", 2.1, CFrame.new(px, FLOOR1_Y + 2.5, -59.5), SHRUB, Enum.Material.Grass, nil, false)
+	end
 
 	-- Glass Trophy Display Case on right side of lobby
 	box(lobby, "TrophyBase", Vector3.new(5.8, 2.4, 1.8), CFrame.new(77.5, FLOOR1_Y + 1.2, -67.5), WOOD_DARK, Enum.Material.Wood, nil, true)
@@ -777,21 +881,19 @@ local function buildInterior(school: Model)
 	trim(lobby, "TrophyPlinth", Vector3.new(1.15, 0.45, 1.15), CFrame.new(77.5, FLOOR1_Y + 2.6, -67.5), INK)
 
 	-- School Lockers along both Ground & Upper Hallway walls
-	for _, fy in { FLOOR1_Y, FLOOR2_Y } do
-		for i = 0, 4 do
-			local lx = 44.5 + i * 1.7
-			local col = if i % 2 == 0 then LOCKER_BLUE else LOCKER_YELLOW
-			box(lobby, "LockerL", Vector3.new(1.55, 6.2, 1.5), CFrame.new(lx, fy + 3.1, -87.6), col, Enum.Material.Metal, nil, true)
-			trim(lobby, "LockerHandleL", Vector3.new(0.14, 0.48, 0.14), CFrame.new(lx + 0.45, fy + 3.2, -86.8), WHITE, Enum.Material.Metal)
-			local rx = 76.5 + i * 1.7
-			box(lobby, "LockerR", Vector3.new(1.55, 6.2, 1.5), CFrame.new(rx, fy + 3.1, -87.6), col, Enum.Material.Metal, nil, true)
-			trim(lobby, "LockerHandleR", Vector3.new(0.14, 0.48, 0.14), CFrame.new(rx + 0.45, fy + 3.2, -86.8), WHITE, Enum.Material.Metal)
-		end
-	end
+	-- St. Bede recessed navy steel locker banks on Ground & Upper Corridor back walls + Notice Board
+	addLockerBank(lobby, "F1_LockerBankWest", 43.2, FLOOR1_Y, -87.6, 6, 101)
+	addLockerBank(lobby, "F1_LockerBankEast", 75.8, FLOOR1_Y, -87.6, 6, 107)
+	addLockerBank(lobby, "F2_LockerBankWest", 43.2, FLOOR2_Y, -87.6, 6, 201)
+	addLockerBank(lobby, "F2_LockerBankEast", 75.8, FLOOR2_Y, -87.6, 6, 207)
+	-- Central Notice Board on the Floor 2 upper landing wall
+	trim(lobby, "NoticeFrame", Vector3.new(7.4, 4.2, 0.24), CFrame.new(CX, FLOOR2_Y + 4.8, -88.25), WOOD_FRAME, Enum.Material.Wood)
+	local notice = trim(lobby, "NoticeBoard", Vector3.new(6.8, 3.6, 0.2), CFrame.new(CX, FLOOR2_Y + 4.8, -88.15), Color3.fromRGB(186, 148, 102), Enum.Material.Fabric)
+	addSurfaceText(notice, Enum.NormalId.Back, "PENCILBROOK NOTICE BOARD\nMATHS EXAM · ROOM 101\nLIBRARY · ROOM 103", WHITE, 32, INK)
 
 	-- === FLOOR 1 ROOMS (4 rooms, ~1.2x previous classroom size) ===
-	-- Room 101 (Front-Left): Maths Classroom
-	addStandardClassroom(interior, "F1_MathsClassroom", 31.0, -65.8, FLOOR1_Y, "MATHS EXAM\n2 + 2 = 4   |   7 x 8 = 56\nA² + B² = C²", CHALKBOARD_GREEN, true)
+	-- Room 101 (Front-Left): Dougherty Valley Maths Classroom
+	addStandardClassroom(interior, "F1_MathsClassroom", 31.0, -65.8, FLOOR1_Y, "MATHS EXAM  •  ROOM 101\n2x + 6 = 14   |   A² + B² = C²\nEXAM FEEDBACK & SCORE BOARD", WHITEBOARD, true)
 
 	-- Room 102 (Back-Left): Science Lab
 	local sci = P.model(interior, "F1_ScienceLab")
@@ -808,30 +910,24 @@ local function buildInterior(school: Model)
 	end
 
 	-- Room 103 (Front-Right): Library & Study Hall
+	-- Room 103 (Front-Right): Roosevelt High School Library & Study Hall
 	local lib = P.model(interior, "F1_Library")
-	trim(lib, "LibraryRug", Vector3.new(10.5, 0.08, 10.2), CFrame.new(96.5, FLOOR1_Y + 0.08, -65.8), RUG_RED, Enum.Material.Fabric)
-	trim(lib, "LibraryRugBorder", Vector3.new(11.0, 0.05, 10.7), CFrame.new(96.5, FLOOR1_Y + 0.06, -65.8), RUG_BORDER, Enum.Material.Fabric)
-	addBookshelf(lib, CFrame.new(106.5, FLOOR1_Y, -62.2) * CFrame.Angles(0, -math.pi * 0.5, 0), 5.6, 7.6)
-	addBookshelf(lib, CFrame.new(106.5, FLOOR1_Y, -69.2) * CFrame.Angles(0, -math.pi * 0.5, 0), 5.6, 7.6)
-	addBookshelf(lib, CFrame.new(96.5, FLOOR1_Y, -72.2), 9.6, 7.6)
-	for _, tx in { 92.5, 100.0 } do
-		box(lib, "StudyTable", Vector3.new(4.8, 0.24, 3.0), CFrame.new(tx, FLOOR1_Y + 2.45, -65.8), WOOD_LIGHT, Enum.Material.Wood, nil, true)
+	trim(lib, "LibraryRug", Vector3.new(11.4, 0.07, 10.2), CFrame.new(96.2, FLOOR1_Y + 0.07, -65.8), CHARCOAL_RUG, Enum.Material.Fabric)
+	addBookshelf(lib, CFrame.new(106.5, FLOOR1_Y, -62.2) * CFrame.Angles(0, -math.pi * 0.5, 0), 5.6, 7.4)
+	addBookshelf(lib, CFrame.new(106.5, FLOOR1_Y, -69.2) * CFrame.Angles(0, -math.pi * 0.5, 0), 5.6, 7.4)
+	addBookshelf(lib, CFrame.new(96.5, FLOOR1_Y, -72.2), 10.6, 7.4)
+	local libSign = trim(lib, "LibraryBanner", Vector3.new(7.4, 1.35, 0.16), CFrame.new(96.5, FLOOR1_Y + 8.6, -72.9), LOCKER_STEEL)
+	addSurfaceText(libSign, Enum.NormalId.Back, "PENCILBROOK LIBRARY", WHITE, 42, INK)
+	for _, tx in { 92.2, 100.2 } do
+		box(lib, "StudyTable", Vector3.new(4.8, 0.22, 3.0), CFrame.new(tx, FLOOR1_Y + 2.35, -65.8), WOOD_LIGHT, Enum.Material.Wood, nil, true)
 		for _, lx in { -2.0, 2.0 } do
 			for _, lz in { -1.2, 1.2 } do
-				trim(lib, "TableLeg", Vector3.new(0.22, 2.4, 0.22), CFrame.new(tx + lx, FLOOR1_Y + 1.2, -65.8 + lz), WOOD_DARK, Enum.Material.Wood)
+				trim(lib, "TableLeg", Vector3.new(0.2, 2.3, 0.2), CFrame.new(tx + lx, FLOOR1_Y + 1.15, -65.8 + lz), WOOD_DARK, Enum.Material.Wood)
 			end
 		end
-		for _, dz in { -1.85, 1.85 } do
-			trim(lib, "StudyChair", Vector3.new(1.4, 0.2, 1.3), CFrame.new(tx, FLOOR1_Y + 1.35, -65.8 + dz), WOOD, Enum.Material.Wood)
-			trim(lib, "StudyChairBack", Vector3.new(1.4, 1.1, 0.18), CFrame.new(tx, FLOOR1_Y + 2.0, -65.8 + dz + (if dz > 0 then 0.58 else -0.58)), WOOD, Enum.Material.Wood)
-			for _, cx in { -0.56, 0.56 } do
-				for _, cz in { -0.5, 0.5 } do
-					trim(lib, "StudyChairLeg", Vector3.new(0.14, 1.35, 0.14), CFrame.new(tx + cx, FLOOR1_Y + 0.68, -65.8 + dz + cz), WOOD_DARK, Enum.Material.Wood)
-				end
-			end
-		end
-		P.cylinder(lib, "LampShade", Vector3.new(0.95, 0.65, 0.95), CFrame.new(tx + 1.2, FLOOR1_Y + 3.45, -65.8), Color3.fromRGB(255, 236, 174), Enum.Material.Neon, nil, false)
-		P.cylinder(lib, "LampBase", Vector3.new(0.55, 0.7, 0.55), CFrame.new(tx + 1.2, FLOOR1_Y + 2.9, -65.8), GOLD, Enum.Material.Metal, nil, false)
+		trim(lib, "OpenBook", Vector3.new(1.05, 0.08, 0.78), CFrame.new(tx - 0.6, FLOOR1_Y + 2.5, -65.8), WHITE)
+		addYellowChair(lib, Vector3.new(tx, FLOOR1_Y, -65.8 + 1.85), 0)
+		addYellowChair(lib, Vector3.new(tx, FLOOR1_Y, -65.8 - 1.85), 180)
 	end
 
 	-- Room 104 (Back-Right): Art & Music Studio
