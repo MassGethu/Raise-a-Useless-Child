@@ -1,5 +1,21 @@
 # Next Manus chat · Person B
 
+## Current assignment
+
+Start from [merged gameplay baseline `d1c21e904c25cd238c6e600da706bcb063ef1a56`](https://github.com/MassGethu/Raise-a-Useless-Child/commit/d1c21e904c25cd238c6e600da706bcb063ef1a56). Fetch GitHub `main` to read this handoff, then branch your implementation from that exact gameplay commit. Use one ongoing Manus chat. Read [CONTEXT.md](CONTEXT.md) and [SELF-CHECK.md](SELF-CHECK.md). Keep your patch confined to the assigned interior and leave publishing to the owner.
+
+**Branch:** `codex/toys-shop-interior`. Own the Toys expansion. A owns the school interior. Keep gameplay changes scoped to the existing Toys interaction seam.
+
+1. Expand usable ground-floor area about **5×**. The current floor is **29 × 7 studs**, or **203 square studs**. Aim for about **1,015 usable square studs** with a low, wide, single-storey silhouette, keeping the sign, display windows, striped awning and rooftop teddy consistent with the original map. A **29 × 35-stud** envelope is one option. Check the space behind Toys and adjust the width/depth split to protect the park-side road, crossings and neighbouring storefronts. Record the actual floor area. Keep new space usable for browsing and circulation.
+2. Use the [Toys interior asset and layout references](CONTEXT.md#expanded-toys-interior-references). Place a clear **reception desk** near the entrance with a monitor, keyboard and a visible receptionist NPC. Add a separate **checkout counter** with a cash register, a visible cashier NPC and a short queue area. Give the two stations different roles and recognizable signs.
+3. Stock the store with side-wall shelves, at least two clearly stocked aisles, window displays and a central demo or featured-toy table. Include plush, cars, blocks, boxed board games and a few larger props. Arrange product groups at eye height and leave an obvious loop from the entrance through the store to checkout and back out. Match materials and palette to the existing Toys frontage.
+4. Keep implementation in `src/server/World/Toys.lua` and Toys-only modules or models under `src/server/World/ToysAssets/`. Keep the existing `TownDestination = "items"`, in-game catalog and server purchase flow. Make the staffed checkout easy to recognize and verify the existing shop prompt there or at the intended shop station. Put the NPCs behind counters outside the walking route. Coordinate footprint or shared path changes with Integration before edits.
+5. Test R15 entrance, reception, aisles, cashier, exit and routes beside adjacent shops. Test the existing item prompt from inside and on touch. Deliver the exact tip, fresh Rojo build, usable floor area, entrance-to-checkout walk results, and screenshots of the street, reception, checkout and stocked floor. Make small commits and push the Toys branch for review.
+
+## Prior round materials
+
+The earlier assignments below record the delivered work and supporting references. Use the baseline and scope above for this round.
+
 ## Integration follow-up
 
 Start from the integrated source at `1dd5b42d3aed04919608bd1f24e444a891c062c2` on [the combined review branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/codex/next-round-combined-review). This commit contains A `1b2ac49` and B `ab37736` and the shared map reference. It replaces the original gameplay baseline for this follow-up. Read the original packet below for scope and context. Use one ongoing Manus chat. Make small commits in your own follow-up branch and push it for review. Keep main, the original Manus branches, and published places under owner control.

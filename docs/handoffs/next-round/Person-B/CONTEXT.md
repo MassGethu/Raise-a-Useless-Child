@@ -32,3 +32,10 @@ Use the [main map reference](../main-map-reference.png) to make the first sessio
 Reuse the verified B5 mobile layout work and compare the combined [B5/B6 presentation tip at df6d404](https://github.com/MassGethu/Raise-a-Useless-Child/tree/df6d404). The older visual review used a mock server. Verify the selected code against A's real candidate. The owner can provide the staged 14 WAVs and SchoolUI donor `111935698913817`. Use approved Roblox sound IDs for runtime audio.
 
 Toys leads to parenting items, Safehome to protection and Pranks to sabotage. School and arcade represent the maths exam and gaming tournament. Keep Café decorative. Use world signage and prompts so players learn where to go by moving through the town.
+
+## Expanded Toys interior references
+
+- [Vuena Toy Store Kit](https://vuena.itch.io/toy-store-kit) is the primary visual reference. Study the furnished demo for stocked gondolas, wall displays, play tables and checkout. The full GLB/FBX kit is paid. The creator also lists a free sample of 15 CC0 toys.
+- [Kenney Mini Shop](https://kenney.nl/assets/mini-shop) is the free CC0 fixture candidate for shelving and checkout. [Roblox UGC Homestore](https://create.roblox.com/docs/marketplace/homestore) is a Studio-native reference for modular retail spaces and display islands.
+- [Kenney Toy Car Kit](https://kenney.nl/assets/toy-car-kit) and [Brick Kit](https://kenney.nl/assets/brick-kit) supply CC0 display stock. Add plush, puzzles, boxed games, toy robots and blocks so the shelves read as a toy shop. Inspect imports in a scratch place.
+- Use our existing desk, monitor and keyboard proportions as a starting point for the reception computer. Staff reception and checkout with two original static or idle [Roblox R15 rigs](https://create.roblox.com/docs/studio/rig-builder).

@@ -1,5 +1,14 @@
 # Person B · Verify your work
 
+## Toys interior acceptance
+
+- Measure usable floor area against the original 203 square studs. Capture an overhead floor plan and note any footprint tradeoff. Check the original shop row still reads at street level and the surrounding crossings stay open.
+- Confirm two distinct staffed stations, reception with desk and desktop and checkout with register. Capture both and a wide view of stocked aisles and the play or demo display.
+- Walk the full route with R15 input. Check door clearance, aisle turns, queues and the existing item-category shop prompt with real input. Verify the purchase flow still reaches the server and one action produces one result.
+- Report asset provenance, runtime checks, exact tip and what remains untested. Keep any temporary import or staging place out of the release build.
+
+## Prior round checks
+
 ## Art benchmark
 
 - Compare all six homes with the [matched house screenshots](../visual-benchmark/README.md). Inspect siding, roof edges, recessed windows, trim and porches at avatar height. Verify six readable pastel variations and usable plots.
