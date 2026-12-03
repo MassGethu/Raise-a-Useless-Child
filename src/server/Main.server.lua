@@ -1,50 +1,115 @@
 --!nonstrict
 -- Main.server.lua
--- Server entry point: assemble services, transport and session lifecycle.
+-- Production composition root for Raise a Useless Child.
 --
--- Boot order:
---   1. load Config, Transport, Lifecycle and the four service modules
---   2. create the transport boundary and the shared publish/notify callbacks
+-- Boot order (docs/ARCHITECTURE.md):
+--   1. load Config, Transport and Lifecycle
+--   2. resolve the four services and check their v1 call surface
 --   3. Lifecycle.init(deps), then transport:start() creates GameRemotes
 --   4. initialise World and Economy, then NPC and Multiplayer
---   5. start Multiplayer timers
---   6. register player listeners (Lifecycle.start sweeps last)
+--   5. start the bounded Multiplayer timers once
+--   6. register player listeners, then sweep existing players
 --
--- Transport owns request validation, rate limits, deduplication, snapshot
--- revisions, routing and the post-purchase equip. Lifecycle owns session
--- identity, readiness and join/leave. This file only wires them together, so
--- purchases are never equipped twice and cleanup has one owner per callback.
+-- Production composes only when every service module is present. A partial
+-- merge stops here with an explicit list of missing modules and calls, so a
+-- half-wired game never starts. The scratch harness supplies contract-shaped
+-- doubles outside production source when B's services are absent.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Integration = script.Parent.Integration
+local Server = script.Parent
+local Integration = Server:WaitForChild("Integration")
 local Config = require(Integration.Config)
 local Transport = require(Integration.Transport)
 local Lifecycle = require(Integration.Lifecycle)
 
-local WorldService = require(script.Parent.WorldService)
-local EconomyService = require(script.Parent.EconomyService)
-local NPCService = require(script.Parent.NPCService)
-local MultiplayerService = require(script.Parent.MultiplayerService)
+-- Service key, module name, supplying branch and the v1 calls Integration uses.
+local REQUIRED_SERVICES = {
+	{
+		key = "world",
+		module = "WorldService",
+		source = "B work/world",
+		calls = { "init", "claim", "release", "placePlayer" },
+	},
+	{
+		key = "economy",
+		module = "EconomyService",
+		source = "A work/economy",
+		calls = {
+			"init", "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
+			"spendDefence", "consumeCharge", "grant", "increaseBaseStat",
+		},
+	},
+	{
+		key = "npc",
+		module = "NPCService",
+		source = "A work/npc",
+		calls = {
+			"init", "spawn", "remove", "getChild", "getState", "equip",
+			"applyDisruption", "clearDisruption", "applyBenefit",
+		},
+	},
+	{
+		key = "multiplayer",
+		module = "MultiplayerService",
+		source = "B work/multiplayer",
+		calls = { "init", "start", "attempt", "activateDefence", "getProtection", "getCompetition", "onLeave" },
+	},
+}
+
+local function resolveServices()
+	local services = {}
+	local problems = {}
+	for _, spec in REQUIRED_SERVICES do
+		local module = Server:FindFirstChild(spec.module)
+		if module == nil or not module:IsA("ModuleScript") then
+			table.insert(problems, ("%s (from %s) is missing"):format(spec.module, spec.source))
+		else
+			local ok, service = pcall(require, module)
+			if not ok or type(service) ~= "table" then
+				table.insert(problems, ("%s (from %s) failed to load: %s"):format(spec.module, spec.source, tostring(service)))
+			else
+				local absent = {}
+				for _, call in spec.calls do
+					if type(service[call]) ~= "function" then
+						table.insert(absent, call)
+					end
+				end
+				if #absent > 0 then
+					table.insert(problems, ("%s (from %s) lacks %s"):format(spec.module, spec.source, table.concat(absent, ", ")))
+				else
+					services[spec.key] = service
+				end
+			end
+		end
+	end
+	return services, problems
+end
+
+local services, problems = resolveServices()
+if #problems > 0 then
+	error("[Main] production composition incomplete: " .. table.concat(problems, "; "), 0)
+end
+
+local WorldService = services.world
+local EconomyService = services.economy
+local NPCService = services.npc
+local MultiplayerService = services.multiplayer
 
 -- deps.publish and deps.notify are deliberately NOT passed to Transport:
 -- with them unset, Transport sends the snapshot and notice itself. The
--- callbacks below are the single path Lifecycle and Multiplayer use.
+-- callbacks below are the single path Lifecycle and the services use.
 local transport = Transport.new({
-	services = {
-		world = WorldService,
-		economy = EconomyService,
-		npc = NPCService,
-		multiplayer = MultiplayerService,
-	},
+	services = services,
 	getSession = Lifecycle.getSession,
 	getReadySessions = Lifecycle.getReadySessions,
 	getSessionByUserId = Lifecycle.getSessionByUserId,
 	remotesParent = ReplicatedStorage,
 	config = Config,
 	players = Players,
+	warn = warn,
 })
 
 local function publish(session)
@@ -54,6 +119,8 @@ end
 local function notify(session, notice)
 	transport:notify(session, notice)
 end
+
+local lifecycleConfig = Config.lifecycle or {}
 
 local deps = {
 	players = Players,
@@ -67,6 +134,7 @@ local deps = {
 	getReadySessions = Lifecycle.getReadySessions,
 	getSession = Lifecycle.getSession,
 	getSessionByUserId = Lifecycle.getSessionByUserId,
+	shutdownTimeout = lifecycleConfig.shutdownTimeoutSeconds,
 	isStudio = function()
 		return RunService:IsStudio()
 	end,
@@ -78,11 +146,18 @@ Lifecycle.init(deps)
 -- service starts. Requests before readiness still receive a zeroed Sync.
 transport:start()
 
-WorldService.init(deps)
-EconomyService.init(deps)
-NPCService.init(deps)
-MultiplayerService.init(deps)
-MultiplayerService.start()
+local function assertBootCall(serviceName, methodName, fn, ...)
+	local result, reason = fn(...)
+	if result == false then
+		error(("[Main] %s.%s returned false: %s"):format(serviceName, methodName, tostring(reason)), 0)
+	end
+end
+
+assertBootCall("WorldService", "init", WorldService.init, deps)
+assertBootCall("EconomyService", "init", EconomyService.init, deps)
+assertBootCall("NPCService", "init", NPCService.init, deps)
+assertBootCall("MultiplayerService", "init", MultiplayerService.init, deps)
+assertBootCall("MultiplayerService", "start", MultiplayerService.start)
 
 -- Listeners first, existing players second; Lifecycle deduplicates by player.
 Lifecycle.start()
