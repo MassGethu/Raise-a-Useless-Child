@@ -19,37 +19,37 @@ local TONE_COLORS = {
 	info = Theme.Colors.accent,
 }
 
-function Notices.new(parent: Instance, net: any, userId: number): any
+function Notices.new(parent: Instance, net: any, userId: number, audio: any?): any
 	local self = setmetatable({}, Notices)
 	self.net = net
 	self.userId = userId
+	self.audio = audio
 	self.catalog = nil
 	self.cards = {}
+	self.recentNoticeKeys = {}
 
-	self.feed = Util.create("Frame", {
+	self.feedFrame = Util.create("Frame", {
 		Name = "NoticeFeed",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -24, 0, 96),
-		Size = UDim2.fromOffset(360, 0),
+		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		ZIndex = 4,
 		Parent = parent,
 	})
 	Util.create("UIListLayout", {
 		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 
 	self.alertFrame = Util.panel({
 		Name = "VictimAlert",
 		Size = UDim2.fromOffset(640, 96),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 210),
+		Position = UDim2.new(0.5, 0, 0, 172),
 		BackgroundColor3 = Theme.Colors.panel,
 		Visible = false,
-		ZIndex = 30,
 		Parent = parent,
 	})
 	local alertStroke = self.alertFrame:FindFirstChildOfClass("UIStroke")
@@ -75,7 +75,6 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 		Position = UDim2.new(0.5, 0, 1, -170),
 		BackgroundColor3 = Theme.Colors.raised,
 		Visible = false,
-		ZIndex = 4,
 		Parent = parent,
 	})
 	self.toastText = Util.label({
@@ -96,10 +95,22 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	return self
 end
 
--- Hides the feed and toast while a full panel is open.
-function Notices:setAmbient(visible: boolean)
-	self.feed.Visible = visible
-	self.toastFrame.Visible = visible and self.toastFrame.Visible
+function Notices:setPortrait(portrait: boolean)
+	if portrait then
+		self.feedFrame.Position = UDim2.new(1, -14, 0, 112)
+		self.feedFrame.Size = UDim2.fromOffset(420, 0)
+		self.alertFrame.Size = UDim2.fromOffset(980, 116)
+		self.alertText.Size = UDim2.fromOffset(932, 116)
+		self.toastFrame.Size = UDim2.fromOffset(980, 72)
+		self.toastText.Size = UDim2.fromOffset(948, 72)
+	else
+		self.feedFrame.Position = UDim2.new(1, -24, 0, 96)
+		self.feedFrame.Size = UDim2.fromOffset(360, 0)
+		self.alertFrame.Size = UDim2.fromOffset(640, 96)
+		self.alertText.Size = UDim2.fromOffset(592, 96)
+		self.toastFrame.Size = UDim2.fromOffset(620, 58)
+		self.toastText.Size = UDim2.fromOffset(588, 58)
+	end
 end
 
 function Notices:setCatalog(catalog: any)
@@ -127,6 +138,23 @@ function Notices:labelFor(id: string?): string
 	return Format.title(id)
 end
 
+function Notices:noticeKey(notice: any): string?
+	if type(notice) ~= "table" or type(notice.kind) ~= "string" then
+		return nil
+	end
+	-- Server retries can deliver an identical Notice more than once. Include all
+	-- contracted identity fields, while allowing distinct outcomes in one event.
+	return table.concat({
+		notice.kind,
+		tostring(notice.eventId or ""),
+		tostring(notice.attackerUserId or ""),
+		tostring(notice.targetUserId or ""),
+		tostring(notice.itemId or ""),
+		tostring(notice.outcome or ""),
+		tostring(notice.winnerUserId or ""),
+	}, "|")
+end
+
 function Notices:toast(message: string, tone: string?)
 	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
 	self.toastToken += 1
@@ -152,10 +180,10 @@ end
 function Notices:feed(message: string, tone: string?)
 	local color = TONE_COLORS[tone or "info"] or Theme.Colors.accent
 	local card = Util.panel({
-		Size = UDim2.fromOffset(360, 0),
+		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Theme.Colors.panel,
-		Parent = self.feed,
+		Parent = self.feedFrame,
 	})
 	local bar = Util.create("Frame", {
 		Size = UDim2.new(0, 6, 1, -16),
@@ -212,8 +240,8 @@ function Notices:alert(message: string, tone: string?)
 	self.alertText.Text = message
 	self.alertText.TextColor3 = color
 	self.alertFrame.Visible = true
-	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 190)
-	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 210) })
+	self.alertFrame.Position = UDim2.new(0.5, 0, 0, 152)
+	Util.tween(self.alertFrame, 0.25, { Position = UDim2.new(0.5, 0, 0, 172) })
 	self.alertToken = (self.alertToken or 0) + 1
 	local token = self.alertToken
 	task.delay(Config.NoticeWideSeconds, function()
@@ -225,6 +253,31 @@ function Notices:alert(message: string, tone: string?)
 end
 
 function Notices:handleNotice(notice: any)
+	local key = self:noticeKey(notice)
+	if not key then
+		return
+	end
+	local now = os.clock()
+	local previous = self.recentNoticeKeys[key]
+	if previous and now - previous < 3 then
+		return
+	end
+	self.recentNoticeKeys[key] = now
+		if self.audio then
+			self.audio:onNotice(notice)
+		end
+	-- Keep this bounded even if a noisy server sends many unique notices.
+	local recentCount = 0
+	for seenKey, seenAt in self.recentNoticeKeys do
+		if now - seenAt > 30 then
+			self.recentNoticeKeys[seenKey] = nil
+		else
+			recentCount += 1
+		end
+	end
+	if recentCount > 64 then
+		self.recentNoticeKeys[key] = nil
+	end
 	local text, tone = Format.noticeText(notice, self.userId, function(userId)
 		return self:resolveName(userId)
 	end, function(id)

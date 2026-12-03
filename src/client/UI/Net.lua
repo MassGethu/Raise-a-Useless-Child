@@ -21,6 +21,8 @@ function Net.new(store: any): any
 	self.counter = 0
 	self.fixture = false
 	self.connected = false
+	self.started = false
+	self.audio = nil
 	return self
 end
 
@@ -67,6 +69,9 @@ function Net:request(
 		startedAt = os.clock(),
 	}
 	self.pendingKeys[key] = true
+	if self.audio then
+		self.audio:trackRequest(payload)
+	end
 	if self.fixture then
 		self.fixtureSim:handle(action, payloadFields, requestId)
 	else
@@ -82,6 +87,9 @@ function Net:resolve(requestId: string, ok: boolean, code: string?)
 	end
 	self.pending[requestId] = nil
 	self.pendingKeys[entry.key] = nil
+	if self.audio then
+		self.audio:onResult({ requestId = requestId, ok = ok == true, code = code or "UNAVAILABLE" })
+	end
 	if entry.callback then
 		local success, err = pcall(entry.callback, ok == true, code)
 		if not success then
@@ -135,6 +143,10 @@ function Net:watchTimeouts()
 end
 
 function Net:start()
+	if self.started then
+		return
+	end
+	self.started = true
 	self:watchTimeouts()
 	local remotes = ReplicatedStorage:WaitForChild("GameRemotes", 15)
 	if not remotes then

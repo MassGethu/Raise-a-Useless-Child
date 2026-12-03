@@ -146,14 +146,7 @@ function Util.button(props: Props): TextButton
 	end
 	button.MouseButton1Up:Connect(release)
 	button.MouseLeave:Connect(release)
-	button.MouseButton1Click:Connect(function()
-		local sound = Instance.new("Sound")
-		sound.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-		sound.Volume = 0.25
-		sound.Parent = button
-		sound.PlayOnRemove = true
-		sound:Destroy()
-	end)
+	-- Shared button helpers must not bypass the game's mute/audio router.
 	if propsTable.Parent then
 		button.Parent = propsTable.Parent
 	end

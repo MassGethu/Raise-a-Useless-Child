@@ -35,7 +35,6 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
-		ZIndex = 11,
 		Parent = parent,
 	})
 	self.panel = Util.panel({
@@ -148,10 +147,27 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 
 	store:subscribe(function()
 		self:refreshChips()
+		self:refreshConfirm()
 	end)
 	self:startLoop()
 	self:bindWorldClicks()
 	return self
+end
+
+function Targeting:setPortrait(portrait: boolean)
+	if portrait then
+		self.panel.Size = UDim2.fromOffset(620, 660)
+		self.panel.Position = UDim2.new(1, -18, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(580, 228)
+		self.itemScroll.Size = UDim2.fromOffset(580, 136)
+		self.confirm.Size = UDim2.fromOffset(580, 72)
+	else
+		self.panel.Size = UDim2.fromOffset(480, 600)
+		self.panel.Position = UDim2.new(1, -24, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(440, 228)
+		self.itemScroll.Size = UDim2.fromOffset(440, 136)
+		self.confirm.Size = UDim2.fromOffset(440, 72)
+	end
 end
 
 function Targeting:setCatalog(catalog: any)
@@ -287,6 +303,12 @@ function Targeting:refreshConfirm()
 	local remaining = math.max(0, self.cooldownUntil - now)
 	local targetName = self:selectedTargetName()
 	local itemLabel = self:selectedItemLabel()
+	local paidCharges = 0
+	for id, count in self.store:get().sabotageCharges do
+		if id ~= Config.StarterSabotageId then
+			paidCharges += count
+		end
+	end
 	local enabled = false
 	if remaining > 0 then
 		self.confirm.Text = "Ready in " .. Format.time(remaining)
@@ -296,11 +318,20 @@ function Targeting:refreshConfirm()
 		self.confirm.Text = "Pick a target"
 	elseif not self.selectedItemId then
 		self.confirm.Text = "Pick a trick"
-	elseif self.selectedItemId ~= "suspicious_candy" and self.store:charges(self.selectedItemId) <= 0 then
+	elseif self.selectedItemId ~= Config.StarterSabotageId and self.store:charges(self.selectedItemId) <= 0 then
 		self.confirm.Text = "No charges left. Buy one in the shop."
 	else
 		self.confirm.Text = "Use " .. itemLabel .. " on " .. targetName .. "'s child"
 		enabled = true
+	end
+	if remaining <= 0 and self.store:isReady() then
+		if not targetName then
+			self:setStatus("Pick a neighbour. Starter trick: FREE and ready.", "info")
+		elseif not self.selectedItemId then
+			self:setStatus(targetName .. " selected. Choose a trick; paid charges: " .. tostring(paidCharges) .. ".", "info")
+		elseif self.selectedItemId == Config.StarterSabotageId then
+			self:setStatus(targetName .. " selected. Free starter trick ready.", "good")
+		end
 	end
 	if self.net:isPending("Sabotage", { itemId = self.selectedItemId, targetUserId = self.selectedUserId }) then
 		self.confirm.Text = "Sending..."
@@ -377,8 +408,12 @@ function Targeting:refreshRows()
 		if stroke then
 			stroke.Color = self.selectedUserId == target.userId and Theme.Colors.menace or Theme.Colors.stroke
 			stroke.Thickness = self.selectedUserId == target.userId and 3 or Theme.Stroke
-		end
-		self:updateLabel(target)
+			end
+			self:updateLabel(target)
+			if self.selectedUserId == target.userId and not target.inRange then
+				self.selectedUserId = nil
+				self:setStatus(target.name .. " moved out of range. Pick a current neighbour.", "warn")
+			end
 	end
 	for userId, row in self.rows do
 		if not seen[userId] then
@@ -389,9 +424,10 @@ function Targeting:refreshRows()
 				label:Destroy()
 				self.labels[userId] = nil
 			end
-			if self.selectedUserId == userId then
-				self.selectedUserId = nil
-			end
+				if self.selectedUserId == userId then
+					self.selectedUserId = nil
+					self:setStatus("That neighbour left. Pick an active child.", "warn")
+				end
 		end
 	end
 	if #list == 0 then
@@ -465,6 +501,10 @@ function Targeting:send()
 		self:setStatus("Wait for the cooldown to finish.", "warn")
 		return
 	end
+	if itemId ~= Config.StarterSabotageId and self.store:charges(itemId) <= 0 then
+		self:refreshConfirm()
+		return
+	end
 	self.net:request("Sabotage", { itemId = itemId, targetUserId = targetUserId }, function(ok, code)
 		local message, tone = Format.codeMessage(ok and "OK" or code, "Sabotage")
 		self:setStatus(message, tone)
@@ -473,9 +513,6 @@ function Targeting:send()
 		end
 		if ok then
 			self.cooldownUntil = os.clock() + Config.AttackerCooldown
-			if itemId ~= "suspicious_candy" and self.store:charges(itemId) <= 0 then
-				self.selectedItemId = nil
-			end
 			self:refreshChips()
 			self:refreshConfirm()
 		end
@@ -546,9 +583,6 @@ function Targeting:open()
 	self:refreshRows()
 	self:refreshChips()
 	self:refreshConfirm()
-	if self.onOpen then
-		self.onOpen()
-	end
 end
 
 function Targeting:close()
@@ -558,9 +592,6 @@ function Targeting:close()
 	self.isOpen = false
 	self.root.Visible = false
 	self:clearLabels()
-	if self.onClose then
-		self.onClose()
-	end
 end
 
 function Targeting:toggle()

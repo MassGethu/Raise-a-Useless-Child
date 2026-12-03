@@ -1,274 +1,184 @@
 --!strict
--- Persistence adapter. Durable writes use UpdateAsync with a session lease;
--- volatile mode is the default in Studio unless Integration explicitly opts in.
-
+-- A single adapter per server. Only UpdateAsync callbacks decide ownership.
 local Store = {}
 Store.__index = Store
 
+export type Control = (() -> boolean)? -- non-yielding, checked inside replayable transforms
 export type Options = {
-	mode: string,
-	storeName: string,
-	retryCount: number,
-	retryDelay: number,
-	leaseSeconds: number,
-	now: (() -> number)?,
-	dataStore: any?,
-	defaultProfile: () -> any,
-	sanitize: (any) -> (any?, string?),
-	serialize: (any) -> any,
+	mode: string, storeName: string, retryCount: number?, loadRetryCount: number?, saveRetryCount: number?,
+	retryDelay: number, leaseSeconds: number, leaseWaitSeconds: number?, serverId: string?, now: (() -> number)?,
+	dataStore: any?, defaultProfile: () -> any, sanitize: (any) -> (any?, string?), serialize: (any) -> any,
 }
-
-local function deepCopy(value: any): any
-	if type(value) ~= "table" then
-		return value
-	end
-	local result = {}
-	for key, child in pairs(value) do
-		result[deepCopy(key)] = deepCopy(child)
-	end
-	return result
+local function bounded(n: any, default: number, low: number, high: number): number
+	if type(n) ~= 'number' or n ~= n or math.abs(n) == math.huge then return default end
+	return math.clamp(n, low, high)
 end
-
-local function activeLease(lease: any, now: number): boolean
-	return type(lease) == "table"
-		and type(lease.sessionId) == "string"
-		and type(lease.untilTime) == "number"
-		and lease.untilTime > now
+local function keyFor(id: number): string?
+	if type(id) ~= 'number' or id ~= math.floor(id) or math.abs(id) > 9007199254740991 then return nil end
+	return 'user:' .. string.format('%.0f', id)
+end
+local function validId(id: any): boolean
+	return type(id) == 'string' and id ~= ''
+end
+local function active(lease: any, now: number): boolean
+	return type(lease) == 'table' and validId(lease.sessionId) and type(lease.untilTime) == 'number' and lease.untilTime > now
+end
+local function permitted(check: Control): boolean
+	return check == nil or check()
 end
 
 function Store.new(options: Options): any
+	assert(options.mode == 'durable' or options.mode == 'volatile', 'invalid persistence mode')
 	local self = setmetatable({}, Store)
 	self.mode = options.mode
 	self.storeName = options.storeName
-	self.retryCount = math.max(0, math.floor(options.retryCount))
-	self.retryDelay = math.max(0, options.retryDelay)
-	self.leaseSeconds = math.max(1, options.leaseSeconds)
+	local common = bounded(options.retryCount, 3, 0, 10)
+	self.loadRetries = math.floor(bounded(options.loadRetryCount, common, 0, 10))
+	self.saveRetries = math.floor(bounded(options.saveRetryCount, common, 0, 10))
+	self.retryDelay = bounded(options.retryDelay, 0.5, 0, 10)
+	self.leaseSeconds = bounded(options.leaseSeconds, 300, 1, 86400)
+	self.leaseWaitSeconds = bounded(options.leaseWaitSeconds, 0, 0, 30)
+	self.serverId = options.serverId or 'volatile'
 	self.now = options.now or os.time
 	self.defaultProfile = options.defaultProfile
 	self.sanitize = options.sanitize
 	self.serialize = options.serialize
 	self.volatileData = {}
-	self.initError = nil :: string?
-
-	if self.mode == "durable" then
-		if options.dataStore ~= nil then
-			self.dataStore = options.dataStore
-		else
-			local ok, result = pcall(function()
-				return game:GetService("DataStoreService"):GetDataStore(self.storeName)
-			end)
-			if ok then
-				self.dataStore = result
-			else
-				self.dataStore = nil
-				self.initError = tostring(result)
-			end
+	if self.mode == 'durable' then
+		if not validId(options.serverId) then
+			self.serverId = if game.JobId ~= '' then game.JobId else game:GetService('HttpService'):GenerateGUID(false)
+		end
+		self.dataStore = options.dataStore
+		if self.dataStore == nil then
+			local ok, ds = pcall(function() return game:GetService('DataStoreService'):GetDataStore(self.storeName) end)
+			if ok then self.dataStore = ds end -- never fall back to volatile after a durable-store failure
 		end
 	end
-
 	return self
 end
 
-function Store:_get(key: string): (any?, string?)
-	if self.dataStore == nil then
-		return nil, self.initError or "DataStore unavailable"
+function Store:_rpc(retries: number, check: Control, call: () -> any): (any?, string?)
+	if self.dataStore == nil then return nil, 'UNAVAILABLE' end
+	for attempt = 0, retries do
+		if not permitted(check) then return nil, 'ABORTED' end
+		local ok, value = pcall(call)
+		if ok then return value, nil end -- successful nil read != exception
+		if attempt < retries and self.retryDelay > 0 then task.wait(self.retryDelay) end
 	end
-	local lastError: any = nil
-	for attempt = 0, self.retryCount do
-		local ok, result = pcall(function()
-			return self.dataStore:GetAsync(key)
+	return nil, 'UNAVAILABLE'
+end
+
+-- Each invocation sees the latest value. No callback carries a candidate across replays.
+function Store:_change(key: string, retries: number, check: Control, transform: (any) -> (any?, string?)): (any?, string?)
+	local code: string? = nil
+	local function guarded(old: any): any?
+		if not permitted(check) then code = 'ABORTED'; return nil end
+		local ok, nextValue, reason = pcall(transform, old)
+		if not ok then code = 'INVALID_DATA'; return nil end -- deterministic transform faults are not service outages
+		code = reason
+		return nextValue
+	end
+	local result, err = self:_rpc(retries, check, function()
+		code = nil
+		return self.dataStore:UpdateAsync(key, guarded)
+	end)
+	if err then return nil, err end
+	if code ~= nil or result == nil then return nil, code or 'UNAVAILABLE' end
+	return result, nil
+end
+
+function Store._lease(self: any, sessionId: string): any
+	return {serverId = self.serverId, sessionId = sessionId, untilTime = self.now() + self.leaseSeconds}
+end
+
+function Store:load(userId: number, sessionId: string, check: Control): (any?, string?)
+	local key = keyFor(userId)
+	if not key or not validId(sessionId) then return nil, 'INVALID_REQUEST' end
+	if not permitted(check) then return nil, 'ABORTED' end
+	if self.mode == 'volatile' then
+		local old = self.volatileData[userId]
+		local profile, code = self.sanitize(if old then old.profile else self.defaultProfile())
+		if not profile then return nil, code or 'INVALID_DATA' end
+		self.volatileData[userId] = {sessionId=sessionId, profile=self.serialize(profile)}
+		return profile, nil
+	end
+	local waited = 0
+	repeat
+		local raw, err = self:_rpc(self.loadRetries, check, function() return self.dataStore:GetAsync(key) end)
+		if err then return nil, err end
+		if raw ~= nil then
+			local valid, code = self.sanitize(raw)
+			if not valid then return nil, code or 'INVALID_DATA' end
+		end
+		local result, code = self:_change(key, self.loadRetries, check, function(stored: any): (any?, string?)
+			local profile, reason
+			if stored == nil then
+				if raw ~= nil then return nil, 'MISSING' end
+				profile = self.defaultProfile()
+			else
+				profile, reason = self.sanitize(stored)
+				if not profile then return nil, reason or 'INVALID_DATA' end
+				local lease = stored._lease
+				-- A local reopen is serialized by EconomyService. A foreign server must wait,
+				-- even when its session string happens to match. Legacy leases age out.
+				if active(lease, self.now()) and lease.serverId ~= self.serverId then return nil, 'PROFILE_IN_USE' end
+			end
+			local record = self.serialize(profile)
+			record._lease = self:_lease(sessionId)
+			return record, nil
 		end)
-		if ok then
-			return result, nil
-		end
-		lastError = result
-		if attempt < self.retryCount and self.retryDelay > 0 then
-			task.wait(self.retryDelay)
-		end
-	end
-	return nil, tostring(lastError)
+		if result ~= nil then return self.sanitize(result) end
+		if code ~= 'PROFILE_IN_USE' or waited >= self.leaseWaitSeconds then return nil, code end
+		local step = math.min(1, self.leaseWaitSeconds - waited)
+		task.wait(step); waited += step
+	until not permitted(check)
+	return nil, 'ABORTED'
 end
 
-function Store:_update(key: string, transform: (any) -> any?): (any?, string?)
-	if self.dataStore == nil then
-		return nil, self.initError or "DataStore unavailable"
+-- nil profile = do not rewrite progression from a cached wallet; final = release in this same commit.
+function Store:_write(userId: number, sessionId: string, profile: any?, final: boolean, check: Control): (boolean, string)
+	local key = keyFor(userId)
+	if not key or not validId(sessionId) then return false, 'INVALID_REQUEST' end
+	if not permitted(check) then return false, 'ABORTED' end
+	local snapshot = nil
+	if profile ~= nil then
+		local normalized, code = self.sanitize(profile)
+		if not normalized then return false, code or 'INVALID_DATA' end
+		snapshot = self.serialize(normalized) -- detached before any yield
 	end
-	local lastError: any = nil
-	for attempt = 0, self.retryCount do
-		local ok, result = pcall(function()
-			return self.dataStore:UpdateAsync(key, transform)
-		end)
-		if ok then
-			return result, nil
-		end
-		lastError = result
-		if attempt < self.retryCount and self.retryDelay > 0 then
-			task.wait(self.retryDelay)
-		end
+	if self.mode == 'volatile' then
+		local old = self.volatileData[userId]
+		if old == nil then return false, 'MISSING' end
+		if old.sessionId ~= sessionId then return false, 'STALE' end
+		if snapshot then old.profile = snapshot end
+		if final then old.sessionId = nil end
+		return true, 'OK'
 	end
-	return nil, tostring(lastError)
-end
-
-function Store:load(userId: number, sessionId: string): (any?, string?)
-	if self.mode == "volatile" then
-		local stored = self.volatileData[userId]
-		local profile
-		if stored == nil then
-			profile = self.defaultProfile()
-		else
-			local sanitized, code = self.sanitize(stored)
-			if sanitized == nil then
-				return nil, code or "INVALID_DATA"
-			end
-			profile = sanitized
-		end
-		self.volatileData[userId] = deepCopy(profile)
-		return deepCopy(profile), nil
-	end
-
-	local key = "user:" .. tostring(userId)
-	local raw, readError = self:_get(key)
-	if readError ~= nil then
-		return nil, "UNAVAILABLE"
-	end
-
-	local candidate
-	if raw == nil then
-		candidate = self.defaultProfile()
-	else
-		local sanitized, code = self.sanitize(raw)
-		if sanitized == nil then
-			return nil, code or "INVALID_DATA"
-		end
-		candidate = sanitized
-	end
-
-	local semanticCode: string? = nil
-	local transform = function(stored: any): any?
-		if stored == nil then
-			if raw ~= nil then
-				semanticCode = "MISSING"
-				return nil
-			end
-		else
-			local sanitized, code = self.sanitize(stored)
-			if sanitized == nil then
-				semanticCode = code or "INVALID_DATA"
-				return nil
-			end
-			candidate = sanitized
-			local lease = stored._lease
-			if activeLease(lease, self.now()) and lease.sessionId ~= sessionId then
-				semanticCode = "PROFILE_IN_USE"
-				return nil
-			end
-		end
-
-		local record = self.serialize(candidate)
-		record._lease = {
-			sessionId = sessionId,
-			untilTime = self.now() + self.leaseSeconds,
-		}
-		return record
-	end
-
-	local result, updateError = self:_update(key, transform)
-	if updateError ~= nil then
-		return nil, "UNAVAILABLE"
-	end
-	if result == nil then
-		return nil, semanticCode or "UNAVAILABLE"
-	end
-
-	local profile, code = self.sanitize(result)
-	if profile == nil then
-		return nil, code or "INVALID_DATA"
-	end
-	return profile, nil
-end
-
-function Store:save(userId: number, sessionId: string, profile: any): (boolean, string)
-	if self.mode == "volatile" then
-		self.volatileData[userId] = deepCopy(self.serialize(profile))
-		return true, "OK"
-	end
-
-	local key = "user:" .. tostring(userId)
-	local semanticCode: string? = nil
-	local transform = function(stored: any): any?
-		if stored == nil then
-			semanticCode = "MISSING"
-			return nil
-		end
-		local sanitized, code = self.sanitize(stored)
-		if sanitized == nil then
-			semanticCode = code or "INVALID_DATA"
-			return nil
-		end
+	local result, code = self:_change(key, self.saveRetries, check, function(stored: any): (any?, string?)
+		if stored == nil then return nil, 'MISSING' end
+		local current, reason = self.sanitize(stored)
+		if not current then return nil, reason or 'INVALID_DATA' end
 		local lease = stored._lease
-		if type(lease) ~= "table" or lease.sessionId ~= sessionId then
-			semanticCode = "STALE"
-			return nil
+		if not active(lease, self.now()) or lease.serverId ~= self.serverId or lease.sessionId ~= sessionId then
+			return nil, 'STALE'
 		end
-
-		local record = self.serialize(profile)
-		record._lease = {
-			sessionId = sessionId,
-			untilTime = self.now() + self.leaseSeconds,
-		}
-		return record
-	end
-
-	local result, updateError = self:_update(key, transform)
-	if updateError ~= nil then
-		return false, "UNAVAILABLE"
-	end
-	if result == nil then
-		return false, semanticCode or "UNAVAILABLE"
-	end
-	return true, "OK"
+		local record = self.serialize(snapshot or current)
+		if not final then record._lease = self:_lease(sessionId) end
+		return record, nil
+	end)
+	return result ~= nil, code or 'OK'
 end
-
-function Store:release(userId: number, sessionId: string): (boolean, string)
-	if self.mode == "volatile" then
-		return true, "OK"
-	end
-
-	local key = "user:" .. tostring(userId)
-	local semanticCode: string? = nil
-	local transform = function(stored: any): any?
-		if stored == nil then
-			semanticCode = "MISSING"
-			return nil
-		end
-		local sanitized, code = self.sanitize(stored)
-		if sanitized == nil then
-			semanticCode = code or "INVALID_DATA"
-			return nil
-		end
-		local lease = stored._lease
-		if type(lease) ~= "table" or lease.sessionId ~= sessionId then
-			semanticCode = "STALE"
-			return nil
-		end
-
-		local record = self.serialize(sanitized)
-		record._lease = nil
-		return record
-	end
-
-	local result, updateError = self:_update(key, transform)
-	if updateError ~= nil then
-		return false, "UNAVAILABLE"
-	end
-	if result == nil then
-		return false, semanticCode or "UNAVAILABLE"
-	end
-	return true, "OK"
+function Store:save(userId: number, sessionId: string, profile: any, check: Control): (boolean, string)
+	return self:_write(userId, sessionId, profile, false, check)
 end
-
-function Store:clearVolatile()
-	self.volatileData = {}
+function Store:renew(userId: number, sessionId: string, check: Control): (boolean, string)
+	return self:_write(userId, sessionId, nil, false, check)
 end
-
+function Store:finish(userId: number, sessionId: string, profile: any?, check: Control): (boolean, string)
+	return self:_write(userId, sessionId, profile, true, check)
+end
+function Store:release(userId: number, sessionId: string, check: Control): (boolean, string)
+	return self:finish(userId, sessionId, nil, check)
+end
+function Store:clearVolatile() self.volatileData = {} end
 return Store

@@ -23,7 +23,7 @@ These are verified public listings and donor leads. Check the thumbnails and sel
 
 Create the Toys blocks and teddy silhouette, Safehome shield, Café cup, Pranks rooftop topper, arcade controller, school clock, and hillside lettering as original landmarks. Use the reference for their scale and shape. Obtain B's visual approval of an overhead and street-level frame before adding more prop density.
 
-Use the owner-released baseline and [World packet](../../../agents/WORLD_AND_ASSETS.md). The previous [B1 branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/d0d8866) can supply working plot lifecycle and construction patterns. The new image determines the visual design.
+Use the owner-released baseline and [World packet](../../../agents/WORLD_AND_ASSETS.md). The previous [B1 branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/d0d8866) can supply working plot lifecycle and construction patterns. The new image determines the visual design. Person A owns the central park in this round. Your current visual priority is the six residential lots and Toys storefront.
 
 ## Player experience, mobile UI and feedback
 

@@ -74,149 +74,148 @@ local function entry(
 end
 
 -- Items: permanent unlocks bought with Cash. Prices ascend so the cheapest
--- item is always the next sensible goal. Income per payout lives in
--- Config.itemIncome and is only mirrored in `effect` for display.
+-- item is affordable at join. Describe activities, not unimplemented payout bonuses.
 local ITEM_ENTRIES: { Entry } = {
 	entry(
 		"textbook",
 		"item",
 		"Textbook",
-		"Chews textbooks instead of reading them. Starts a book-eating show.",
+		"Your child eats the textbook instead of reading it.",
 		50, -- frozen
 		0,
-		"Book-eating show. Raises intelligence income."
+		"Unlocks the book-eating activity."
 	),
 	entry(
 		"art_kit",
 		"item",
 		"Art Kit",
-		"Paints something nobody asked for. Art critics are confused.",
+		"Your child paints the wall. The canvas stays clean.",
 		60,
 		0,
-		"Bizarre artwork. Raises happiness income."
+		"Unlocks wall painting."
 	),
 	entry(
 		"piggy_bank",
 		"item",
 		"Piggy Bank",
-		"Opens a very questionable bank. Interest is a suggestion.",
+		"Your child audits the piggy bank, one coin at a time.",
 		70,
 		0,
-		"Questionable bank. Raises Cash income."
+		"Unlocks the piggy-bank audit."
 	),
 	entry(
 		"toy_car",
 		"item",
 		"Toy Car",
-		"Starts a miniature taxi business. Fares are paid in crumbs.",
+		"Your child starts a tiny taxi service. The car fits in one hand.",
 		80,
 		0,
-		"Miniature taxi business. Raises Cash income."
+		"Unlocks the tiny taxi activity."
 	),
 	entry(
 		"cooking_equipment",
 		"item",
 		"Cooking Equipment",
-		"Runs the worst restaurant in town. Customers keep coming back.",
+		"Your child blends a mystery smoothie. The recipe stays a mystery.",
 		90,
 		0,
-		"Terrible restaurant. Raises fitness income."
+		"Unlocks the smoothie activity."
 	),
 	entry(
 		"dumbbells",
 		"item",
 		"Dumbbells",
-		"Becomes a fitness influencer. Every rep is filmed.",
+		"Your child flexes for views between reps.",
 		140,
 		0,
-		"Fitness influencer. Raises fitness income."
+		"Unlocks the fitness activity."
 	),
 	entry(
 		"microphone",
 		"item",
 		"Microphone",
-		"Hosts an absurd podcast. Nobody knows who listens.",
+		"Your child hosts a podcast for an audience of one.",
 		180,
 		0,
-		"Absurd podcast. Raises happiness income."
+		"Unlocks the podcast activity."
 	),
 	entry(
 		"smartphone",
 		"item",
 		"Smartphone",
-		"Becomes a ridiculous influencer. The algorithm loves it.",
+		"Your child films a haul video with whatever is nearby.",
 		240,
 		0,
-		"Influencer career. Raises Cash income."
+		"Unlocks the haul video activity."
 	),
 	entry(
 		"telescope",
 		"item",
 		"Telescope",
-		"Discovers an alien business opportunity. They pay in rocks.",
+		"Your child points the telescope at the sky and calls the aliens.",
 		320,
 		0,
-		"Alien business. Raises intelligence income."
+		"Unlocks the alien call activity."
 	),
 	entry(
 		"computer",
 		"item",
 		"Computer",
-		"Starts gaming for money. The child calls it research.",
+		"Your child plays video games and calls it research.",
 		450,
 		0,
-		"Gaming career. Raises gaming income."
+		"Unlocks the gaming activity."
 	),
 }
 
 -- Sabotage: consumable charges. Every paid charge is bought with Menace so
 -- successful sabotage funds the next prank. suspicious_candy is free and is
--- limited only by the shared server cooldowns (docs/CONTRACTS.md).
+-- subject to the same server checks as paid attempts (docs/CONTRACTS.md).
 local SABOTAGE_ENTRIES: { Entry } = {
 	entry(
 		"suspicious_candy",
 		"sabotage",
 		"Suspicious Candy",
-		"Free starter trick. The child turns into a hyperactive blur.",
+		"Starter option with a suspicious wrapper. No purchase needed.",
 		0, -- frozen
 		0, -- frozen
-		"Wild energy interrupts the current activity."
+		"Starter sabotage option. No purchase needed."
 	),
 	entry(
 		"toy_monkey",
 		"sabotage",
 		"Toy Monkey",
-		"Bangs cymbals until the whole house gives up.",
+		"A wind-up toy monkey with cymbals.",
 		0,
 		5,
-		"Household chaos, comedic edition."
+		"Toy prop for a sabotage attempt."
 	),
 	entry(
 		"gaming_console",
 		"sabotage",
 		"Gaming Console",
-		"Distracts the child from its current activity. Somehow always online.",
+		"A game console with an inviting start button.",
 		0,
 		10,
-		"Distracts the child with games."
+		"Game prop for a sabotage attempt."
 	),
 	entry(
 		"fake_homework",
 		"sabotage",
 		"Fake Homework",
-		"Academic trouble, briefly. The answers are all drawings.",
+		"Homework that looks official at first glance.",
 		0,
 		10,
-		"Temporarily reduces academic performance."
+		"School-themed prop for a sabotage attempt."
 	),
 	entry(
 		"drum_kit",
 		"sabotage",
 		"Drum Kit",
-		"Noisy chaos for the whole street. Nobody can practise.",
+		"A drum kit ready for a noisy performance.",
 		0,
 		15,
-		"Very loud. Very disruptive."
+		"Music prop for a sabotage attempt."
 	),
 }
 
@@ -227,28 +226,28 @@ local DEFENCE_ENTRIES: { Entry } = {
 		"door_lock",
 		"defence",
 		"Door Lock",
-		"Locks the front door. Saboteurs ring the bell in vain.",
+		"Locks out sabotage while the lock is active.",
 		60,
 		0,
-		"Blocks eligible sabotage attempts while active."
+		"Blocks eligible attempts until protection ends."
 	),
 	entry(
 		"guard_dog",
 		"defence",
 		"Guard Dog",
-		"A very good, very loud dog. Barks at every suspicious candy.",
+		"The dog guards your child against sabotage while on duty.",
 		90,
 		0,
-		"Blocks eligible sabotage attempts while active."
+		"Blocks eligible attempts until protection ends."
 	),
 	entry(
 		"shield",
 		"defence",
 		"Shield",
-		"Bubbles the child in safety. Also shakes off current trouble.",
+		"Clears the current disruption and blocks sabotage while active.",
 		120,
 		0,
-		"Blocks sabotage and clears current disruption."
+		"Blocks sabotage and lets your child resume the activity."
 	),
 }
 
@@ -263,6 +262,12 @@ local grouped: { [string]: { Entry } } = {
 local function addGroup(list: { Entry }, kind: Kind)
 	for _, item in list do
 		assert(item.kind == kind, `catalog entry {item.id} has the wrong kind`)
+		if item.id == FREE_SABOTAGE_ID then
+			assert(
+				item.kind == "sabotage" and item.costCash == 0 and item.costMenace == 0,
+				"suspicious_candy must remain a free sabotage"
+			)
+		end
 		assert(byId[item.id] == nil, `duplicate catalog id {item.id}`)
 		byId[item.id] = item
 		grouped[kind] = grouped[kind] or {}
@@ -300,7 +305,8 @@ end
 
 function Catalog.isFreeSabotage(id: string): boolean
 	local found = byId[id]
-	return found ~= nil and found.kind == "sabotage" and found.costCash == 0 and found.costMenace == 0
+	return id == FREE_SABOTAGE_ID
+		and found ~= nil and found.kind == "sabotage" and found.costCash == 0 and found.costMenace == 0
 end
 
 return table.freeze(Catalog)

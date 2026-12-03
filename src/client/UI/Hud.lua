@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Util = require(script.Parent.Util)
 local Theme = require(script.Parent.Theme)
 local Format = require(script.Parent.Format)
+local Config = require(script.Parent.Config)
 
 local Hud = {}
 Hud.__index = Hud
@@ -55,7 +56,6 @@ function Hud.new(parent: Instance, store: any): any
 		Name = "Hud",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
-		ZIndex = 2,
 		Parent = parent,
 	})
 	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
@@ -92,6 +92,32 @@ function Hud.new(parent: Instance, store: any): any
 		Position = UDim2.fromOffset(16, 54),
 		Size = UDim2.fromOffset(308, 18),
 		Parent = activity,
+	})
+
+	self.firstMinute = Util.panel({
+		Name = "FirstMinuteGuide",
+		Size = UDim2.fromOffset(460, 96),
+		Position = UDim2.fromOffset(24, 92),
+		BackgroundColor3 = Theme.Colors.raised,
+		Parent = self.root,
+	})
+	self.guideTitle = Util.label({
+		Text = "START HERE",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.small,
+		TextColor3 = Theme.Colors.accent,
+		Position = UDim2.fromOffset(16, 10),
+		Size = UDim2.fromOffset(428, 20),
+		Parent = self.firstMinute,
+	})
+	self.guideText = Util.label({
+		Text = "Open SHOP: buy the affordable Textbook.",
+		Font = Theme.Fonts.body,
+		TextSize = Theme.Text.body,
+		TextWrapped = true,
+		Position = UDim2.fromOffset(16, 32),
+		Size = UDim2.fromOffset(428, 52),
+		Parent = self.firstMinute,
 	})
 
 	self.protection = Util.panel({
@@ -138,6 +164,26 @@ function Hud.new(parent: Instance, store: any): any
 		Size = UDim2.fromOffset(468, 64),
 		Parent = self.banner,
 	})
+	self.destination = Util.panel({
+		Name = "TownDestination",
+		Size = UDim2.fromOffset(500, 58),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 164),
+		BackgroundColor3 = Theme.Colors.raisedHot,
+		Visible = false,
+		Parent = self.root,
+	})
+	self.destinationText = Util.label({
+		Text = "",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.body,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.fromOffset(476, 58),
+		Parent = self.destination,
+	})
+	self.destinationToken = 0
 
 	self.lastCash = -1
 	self.lastMenace = -1
@@ -149,9 +195,56 @@ function Hud.new(parent: Instance, store: any): any
 	return self
 end
 
-function Hud:setVisible(visible: boolean)
-	self.root.Visible = visible
-end
+function Hud:setPortrait(portrait: boolean)
+	local cashPanel = self.cashValue.Parent
+	local menacePanel = self.menaceValue.Parent
+	local activityPanel = self.activityValue.Parent
+		if portrait then
+			self.root.Position = UDim2.fromOffset(0, 18)
+		cashPanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Size = UDim2.fromOffset(260, 80)
+		menacePanel.Position = UDim2.fromOffset(300, 0)
+			activityPanel.Size = UDim2.fromOffset(300, 80)
+			self.firstMinute.Size = UDim2.fromOffset(460, 104)
+			self.firstMinute.Position = UDim2.fromOffset(18, 92)
+			self.guideText.Size = UDim2.fromOffset(428, 60)
+				self.protection.Position = UDim2.new(1, -18, 0, 88)
+				self.destination.Size = UDim2.fromOffset(540, 64)
+				self.destinationText.Size = UDim2.fromOffset(516, 64)
+		else
+		self.root.Position = UDim2.fromOffset(0, 44)
+		cashPanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Size = UDim2.fromOffset(232, 80)
+		menacePanel.Position = UDim2.fromOffset(268, 0)
+			activityPanel.Size = UDim2.fromOffset(340, 80)
+			self.firstMinute.Size = UDim2.fromOffset(460, 96)
+			self.firstMinute.Position = UDim2.fromOffset(24, 92)
+			self.guideText.Size = UDim2.fromOffset(428, 52)
+				self.protection.Position = UDim2.new(1, -24, 0, 0)
+				self.destination.Size = UDim2.fromOffset(500, 58)
+				self.destinationText.Size = UDim2.fromOffset(476, 58)
+		end
+	end
+
+	function Hud:showDestination(destination: string)
+		local labels = {
+			maths_exam = "SCHOOL · Maths Exam\nServer countdown and results appear here.",
+			gaming_tournament = "ARCADE · Gaming Tournament\nServer countdown and results appear here.",
+		}
+		local text = labels[destination]
+		if not text then
+			return
+		end
+		self.destinationToken += 1
+		local token = self.destinationToken
+		self.destinationText.Text = text
+		self.destination.Visible = true
+		task.delay(4, function()
+			if self.destinationToken == token then
+				self.destination.Visible = false
+			end
+		end)
+	end
 
 function Hud:pulse(scale: UIScale)
 	scale.Scale = 1.18
@@ -179,32 +272,52 @@ function Hud:render(state: any)
 		self.activityValue.TextColor3 = Theme.Colors.text
 		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
 	end
-	self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
-	self:renderClock(state)
+		self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
+		local starterCharges = state.sabotageCharges[Config.StarterSabotageId] or 0
+		local paidCharges = 0
+		for id, count in state.sabotageCharges do
+			if id ~= Config.StarterSabotageId then
+				paidCharges += count
+			end
+		end
+		if not state.ready then
+			self.guideText.Text = "Your house is loading. Your first purchase and free trick will appear here."
+		elseif not state.ownedItems[Config.FirstPurchaseId] then
+			self.guideTitle.Text = "START HERE  ·  FIRST PURCHASE"
+			self.guideText.Text = "Find your child at HOME, then visit TOYS for the affordable Textbook. SHOP works anywhere."
+		else
+			self.guideTitle.Text = "NEXT MOVE  ·  FREE STARTER TRICK"
+			self.guideText.Text = "Tap SABOTAGE, select a neighbour, and use Suspicious Candy. Free attempts: ready. Paid charges: " .. tostring(paidCharges) .. "."
+		end
+		self.guideText.Text = self.guideText.Text .. "  Starter: " .. (starterCharges > 0 and "READY" or "FREE")
+		self:renderClock(state)
 end
 
 function Hud:renderClock(state: any)
 	local now = Workspace:GetServerTimeNow()
-	local protection = state.protection
-	local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
-	if remaining > 0 then
-		self.protection.Visible = true
-		local kind = protection.kind and Format.title(protection.kind) or "Protected"
+		local protection = state.protection
+		local remaining = protection and protection.endsAt and math.max(0, protection.endsAt - now) or 0
+		if remaining > 0 then
+			self.protection.Visible = true
+			self.protectionValue.TextColor3 = Theme.Colors.accent
+			local kind = protection.kind and Format.title(protection.kind) or "Protected"
 		self.protectionValue.Text = kind .. " · " .. Format.time(remaining)
-	else
-		self.protection.Visible = false
+		else
+			self.protection.Visible = true
+			self.protectionValue.Text = "No protection"
+			self.protectionValue.TextColor3 = Theme.Colors.warn
 	end
 
 	local competition = state.competition or { phase = "idle" }
 	if competition.phase == "announced" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.title(competition.typeId or competition.eventId)
 		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
 		self.banner.Visible = true
 		self.banner.BackgroundColor3 = Theme.Colors.raised
 		self.bannerText.TextColor3 = Theme.Colors.warn
 		self.bannerText.Text = event .. " starts in " .. Format.time(left)
 	elseif competition.phase == "resolved" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.title(competition.typeId or competition.eventId)
 		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
 		local name = winner and winner.DisplayName or "Someone"
 		self.banner.Visible = true

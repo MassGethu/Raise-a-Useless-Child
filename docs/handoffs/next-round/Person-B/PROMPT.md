@@ -1,4 +1,41 @@
-# Paste into one Manus chat · Person B
+# Next Manus chat · Person B
+
+## Integration follow-up
+
+Start from the integrated source at `1dd5b42d3aed04919608bd1f24e444a891c062c2` on [the combined review branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/codex/next-round-combined-review). This commit contains A `1b2ac49` and B `ab37736` and the shared map reference. It replaces the original gameplay baseline for this follow-up. Read the original packet below for scope and context. Use one ongoing Manus chat. Make small commits in your own follow-up branch and push it for review. Keep main, the original Manus branches, and published places under owner control.
+
+The combined code passed the contract audit, Rojo build, 64 Luau compilations, B's client regression harness and whitespace checks. Those checks used the exact A+B source tree. Integrated Studio multiplayer, physical touch, live save and approved audio playback still need evidence.
+
+**Branch:** `codex/next-round-b-polish`. Own reference fidelity, traversal, touch UI and audio. Use the same integrated place as A before making changes.
+
+### Priority art pass · all six houses and Toys
+
+Use the [approved aerial reference](../main-map-reference.png) for the town composition. Use the matched Studio captures below as the minimum detail bar. The house preview is the positive benchmark. The Toys preview demonstrates façade detail, while the approved aerial reference determines the Toys height, footprint and proportions.
+
+| Target | Current build | Studio trial |
+|---|---|---|
+| Plot 01 | ![Original house](../visual-benchmark/before-house.jpg) | ![House detail benchmark](../visual-benchmark/after-house.jpg) |
+| Toys | ![Original Toys](../visual-benchmark/before-toys.jpg) | ![Façade-detail trial](../visual-benchmark/after-toys.jpg) |
+
+- **All six houses.** Build or adapt six complete exteriors at least as detailed as the house trial. Give every plot muted pastel horizontal siding, charcoal shingles, properly joined roof and eave geometry, white corner/window trim, divided recessed windows, and a porch with believable posts and stairs. Vary gables, dormers, porches and paint while keeping equal usable gameplay space. Finish one house first and use its avatar-height quality as the minimum for the remaining five.
+- **Toys.** Build a low, wide, single-storey retail bay. Use broad recessed display windows, a visible door, a striped awning and a readable TOYS sign with blocks and teddy above it. Keep the storefront in scale with Safehome and the rest of the row. Retain the existing Toys interaction prompt and category binding. The tall trial building is a detail reference only.
+- **Game fit.** Keep plot IDs, spawn markers, Bounds, entrances, park and routes compatible with the current integration. Fit exterior detail around the usable space. Use lightweight collision proxies as needed. Test R15 entry, child path clearance and Toys prompt interaction with real input. Export production pieces through the existing Rojo World path. The local trial used non-colliding editable previews.
+- **Evidence.** Produce matching Plot 01 and Toys screenshots using [the recorded camera and FOV](../visual-benchmark/README.md), plus one aerial frame and a frame showing all six homes. Report exact tip, verified traversal, and any imports that lose colour or fail to load. See [both GLB references and provenance](../visual-benchmark/README.md).
+
+### Remaining integration follow-up
+
+1. Capture a clean aerial frame matched to the [reference](../main-map-reference.png) and two street-height frames, one from the houses across the park and one looking down the shop row. Export PNGs with the exact build hash. Compare silhouette, visual density, materials, and readability of the school, arcade and storefront rooftop signs. Prioritize the most visible gaps.
+2. Walk the routes with real player input. Recheck the longest house-to-Toys route and the bench near Plot05's tested path. Check R15 approach and doorway clearance, bridge and alternate route, and that the storefront signs and native prompts are visible on approach. Fix demonstrated obstructions in World-owned paths.
+3. Test portrait and short landscape with touch or reliable device-simulator pointer input. Record actual activation for Toys, Safehome, Pranks, target selection, defence and event views. Check stale targeting and muted notice readability on both clients with A. Treat programmatic focus and MoveTo checks as separate evidence.
+4. Wire approved Roblox audio IDs if supplied and confirm playback and mute in the exact test experience. Keep missing IDs as silent fallback and report permissions or upload blockers. Use the asset shortlist and keep unverified park GLBs out. Send A small reviewed World or UI commits, PNG captures and the remaining limitations.
+
+### Parallel World boundary
+
+Focus your art pass on all six homes and Toys. Person A owns the central park this round, including `src/server/World/Park.lua` and new park-only files under `src/server/World/ParkAssets/`. Keep your edits out of those paths. Preserve the road and sidewalk connections at the park boundary. Agree with A before moving any shared crossing or approach. Keep the screenshots and gameplay checks from your own assignment.
+
+## Original work packet
+
+Use the current follow-up scope and ownership above if an older assignment below differs.
 
 Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
 

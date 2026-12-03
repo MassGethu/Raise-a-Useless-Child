@@ -15,14 +15,14 @@ function Fixtures.new(net: any): any
 	self.net = net
 	self.store = net.store
 	self.catalog = Catalog.fixture()
-	self.cash = 240
+	self.cash = 100
 	self.menace = 2
 	self.ready = false
 	self.revision = 0
-	self.owned = { textbook = true }
+	self.owned = {}
 	self.charges = { gaming_console = 2, drum_kit = 1 }
-	self.activeItem = "textbook"
-	self.activity = "book_eating"
+	self.activeItem = nil
+	self.activity = "idle"
 	self.protection = nil
 	self.competition = { phase = "idle" }
 	return self
@@ -33,15 +33,15 @@ function Fixtures:publish()
 	self.store:apply({
 		revision = self.revision,
 		ready = self.ready,
-		plotId = 1,
-		cash = self.cash,
-		menace = self.menace,
-		ownedItems = self.owned,
-		sabotageCharges = self.charges,
-		activityId = self.activity,
-		activeItemId = self.activeItem,
-		protection = self.protection,
-		competition = self.competition,
+		plotId = self.ready and 1 or nil,
+		cash = self.ready and self.cash or 0,
+		menace = self.ready and self.menace or 0,
+		ownedItems = self.ready and self.owned or {},
+		sabotageCharges = self.ready and self.charges or {},
+		activityId = self.ready and self.activity or nil,
+		activeItemId = self.ready and self.activeItem or nil,
+		protection = self.ready and self.protection or nil,
+		competition = self.ready and self.competition or { phase = "idle" },
 	})
 end
 
@@ -148,6 +148,30 @@ function Fixtures:simulateIncoming()
 		itemId = "drum_kit",
 		outcome = "disruption",
 	})
+end
+
+function Fixtures:simulateOutcome(outcome: string)
+	if outcome ~= "disruption" and outcome ~= "minor_benefit" and outcome ~= "major_benefit" then
+		return
+	end
+	self.net:dispatchNotice({
+		kind = "Sabotage",
+		attackerUserId = 2001,
+		targetUserId = self.net.userId,
+		itemId = "gaming_console",
+		outcome = outcome,
+	})
+end
+
+function Fixtures:simulateCompetition(phase: string)
+	if phase == "announced" then
+		self.competition = { phase = "announced", eventId = "maths_exam", endsAt = workspace:GetServerTimeNow() + 10 }
+	elseif phase == "resolved" then
+		self.competition = { phase = "resolved", eventId = "maths_exam", winnerUserId = 1001 }
+	else
+		self.competition = { phase = "idle" }
+	end
+	self:publish()
 end
 
 function Fixtures:start()

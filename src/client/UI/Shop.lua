@@ -21,11 +21,12 @@ local ACTION_FOR_KIND = {
 	defence = "BuyDefence",
 }
 
-function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> ()): any
+function Shop.new(parent: Instance, store: any, net: any, onResult: (string, string) -> (), audio: any?): any
 	local self = setmetatable({}, Shop)
 	self.store = store
 	self.net = net
 	self.onResult = onResult
+	self.audio = audio
 	self.catalog = nil
 	self.tab = "item"
 	self.cards = {}
@@ -37,7 +38,6 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
-		ZIndex = 10,
 		Parent = parent,
 	})
 	self.scrim = Util.create("TextButton", {
@@ -148,7 +148,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(28, 164),
-		Size = UDim2.new(1, -56, 1, -222),
+		Size = UDim2.new(1, -56, 1, -236),
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 8,
@@ -169,7 +169,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		Font = Theme.Fonts.body,
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.dim,
-		Position = UDim2.new(0, 28, 1, -56),
+		Position = UDim2.new(0, 28, 1, -60),
 		Size = UDim2.new(1, -56, 0, 24),
 		Parent = self.panel,
 	})
@@ -179,16 +179,46 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 		TextSize = Theme.Text.small,
 		TextColor3 = Theme.Colors.faint,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(0, 28, 1, -30),
+		Position = UDim2.new(0, 28, 1, -34),
 		Size = UDim2.new(1, -56, 0, 20),
 		Parent = self.panel,
 	})
+	self.muteButton = Util.button({
+		Name = "MuteToggle",
+		Text = "Sound: on",
+		Size = UDim2.fromOffset(132, 42),
+		Position = UDim2.new(1, -168, 1, -52),
+		TextSize = Theme.Text.small,
+		BackgroundColor3 = Theme.Colors.raised,
+		Parent = self.panel,
+	})
+	self.muteButton.Activated:Connect(function()
+		if self.audio then
+			self.audio:setMuted(not self.audio:isMuted())
+			self.muteButton.Text = self.audio:isMuted() and "Sound: muted" or "Sound: on"
+		end
+	end)
 
 	self.storeSubscription = store:subscribe(function()
 		self:refresh()
 	end)
 	self:renderPlaceholder("Waiting for the catalog from the server...")
 	return self
+end
+
+function Shop:setPortrait(portrait: boolean)
+	if portrait then
+		-- Keep the modal inside the scaled canvas and leave a usable touch margin.
+		self.panel.Size = UDim2.fromOffset(1160, 660)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	else
+		self.panel.Size = UDim2.fromOffset(960, 620)
+		self.panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+		self.scroll.Position = UDim2.fromOffset(28, 164)
+		self.scroll.Size = UDim2.new(1, -56, 1, -236)
+	end
 end
 
 function Shop:setCatalog(catalog: any)
@@ -211,6 +241,23 @@ function Shop:setTab(kind: string)
 		button.TextColor3 = tabKind == kind and Theme.Colors.bg or Theme.Colors.text
 	end
 	self:rebuild()
+end
+
+function Shop:openDestination(destination: string): boolean
+	local tabByDestination = {
+		items = "item",
+		defence = "defence",
+		sabotage = "sabotage",
+	}
+	local tab = tabByDestination[destination]
+	if not tab then
+		self:open()
+		self.footer.Text = "Use the town sign or tabs to choose a shop category."
+		return false
+	end
+	self:setTab(tab)
+	self:open()
+	return true
 end
 
 function Shop:renderPlaceholder(text: string)
@@ -262,16 +309,26 @@ function Shop:rebuild()
 			Size = UDim2.fromOffset(260, 52),
 			Parent = card,
 		})
-		local status = Util.label({
-			Text = "",
-			Font = Theme.Fonts.body,
-			TextSize = Theme.Text.small,
-			TextColor3 = Theme.Colors.dim,
-			Position = UDim2.fromOffset(14, 94),
-			Size = UDim2.fromOffset(260, 20),
-			Parent = card,
-		})
-		local button = Util.button({
+			local status = Util.label({
+				Text = "",
+				Font = Theme.Fonts.body,
+				TextSize = Theme.Text.small,
+				TextColor3 = Theme.Colors.dim,
+				Position = UDim2.fromOffset(14, 94),
+				Size = UDim2.fromOffset(260, 20),
+				Parent = card,
+			})
+			local firstBadge = Util.label({
+				Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
+				Font = Theme.Fonts.header,
+				TextSize = 11,
+				TextColor3 = Theme.Colors.cash,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Position = UDim2.fromOffset(140, 10),
+				Size = UDim2.fromOffset(134, 18),
+				Parent = card,
+			})
+			local button = Util.button({
 			Text = "Buy",
 			Size = UDim2.fromOffset(260, 56),
 			Position = UDim2.fromOffset(14, 120),
@@ -280,11 +337,12 @@ function Shop:rebuild()
 			TextColor3 = Theme.Colors.bg,
 			Parent = card,
 		})
-		local record = {
-			entry = entry,
-			button = button,
-			status = status,
-		}
+			local record = {
+				entry = entry,
+				button = button,
+				status = status,
+				firstBadge = firstBadge,
+			}
 		button.Activated:Connect(function()
 			self:buy(record)
 		end)
@@ -322,9 +380,10 @@ function Shop:refresh()
 		local enabled = state.ready == true and not pending
 		local buttonText = "Buy"
 		local statusText = Format.cost(entry)
-		local statusColor = Theme.Colors.dim
-		local buttonColor = Theme.Colors.accent
-		local buttonTextColor = Theme.Colors.bg
+			local statusColor = Theme.Colors.dim
+			local buttonColor = Theme.Colors.accent
+			local buttonTextColor = Theme.Colors.bg
+			local cardStroke = button.Parent and button.Parent:FindFirstChildOfClass("UIStroke")
 
 		if not state.ready then
 			statusText = "Connecting..."
@@ -339,24 +398,27 @@ function Shop:refresh()
 		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
 			statusText = "Starter trick. Always free."
 			statusColor = Theme.Colors.warn
-			buttonText = "No purchase needed"
-			enabled = false
-			buttonColor = Theme.Colors.raised
-			buttonTextColor = Theme.Colors.dim
-		else
+				buttonText = "No purchase needed"
+				 enabled = false
+				buttonColor = Theme.Colors.raised
+				buttonTextColor = Theme.Colors.dim
+			else
 			local charges = self.store:charges(id)
 			if entry.kind == "sabotage" then
 				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
 			end
 			local affordable, shortfall = self:isAffordable(entry, state)
-			if not affordable then
-				enabled = false
-				statusText = shortfall
-				statusColor = Theme.Colors.warn
-				buttonText = "Need more"
-				buttonColor = Theme.Colors.raised
-				buttonTextColor = Theme.Colors.dim
-			end
+				if not affordable then
+					enabled = false
+					statusText = shortfall
+					statusColor = Theme.Colors.warn
+					buttonText = "Need more"
+					buttonColor = Theme.Colors.raised
+					buttonTextColor = Theme.Colors.dim
+				elseif entry.id == "textbook" then
+					statusText = Format.cost(entry) .. "  ·  Best first buy"
+					buttonText = "BUY FIRST ITEM"
+				end
 		end
 		if pending then
 			buttonText = "Sending..."
@@ -368,9 +430,17 @@ function Shop:refresh()
 		button.BackgroundColor3 = buttonColor
 		button.TextColor3 = buttonTextColor
 		button.BackgroundTransparency = enabled and 0 or 0.25
-		status.Text = statusText
-		status.TextColor3 = statusColor
-	end
+			status.Text = statusText
+			status.TextColor3 = statusColor
+			local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
+			if record.firstBadge then
+				record.firstBadge.Visible = firstPurchase
+			end
+			if cardStroke then
+				cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
+				cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
+			end
+		end
 end
 
 function Shop:buy(record: any)
@@ -408,9 +478,6 @@ function Shop:open()
 	self.panelScale.Scale = 0.94
 	Util.tween(self.panelScale, 0.18, { Scale = 1 })
 	self:refresh()
-	if self.onOpen then
-		self.onOpen()
-	end
 end
 
 function Shop:close()
@@ -419,9 +486,6 @@ function Shop:close()
 	end
 	self.isOpen = false
 	Util.tween(self.panelScale, 0.14, { Scale = 0.94 })
-	if self.onClose then
-		self.onClose()
-	end
 	task.delay(0.15, function()
 		if not self.isOpen then
 			self.root.Visible = false
