@@ -1,5 +1,11 @@
 # Person B · Verify your work
 
+## Art benchmark
+
+- Compare all six homes with the [matched house screenshots](../visual-benchmark/README.md). Inspect siding, roof edges, recessed windows, trim and porches at avatar height. Verify six readable pastel variations and usable plots.
+- Compare the low, wide Toys front with the [main reference](../main-map-reference.png). In Studio, verify sign readability, visible entrance, accessibility of the item-category prompt and passage with an R15 avatar.
+- Repeat the documented Plot 01 and Toys camera shots using the same framing. Include the candidate hash and any asset or permission gaps.
+
 ## World and assets
 
 - Compare a high three-quarter Studio screenshot with the reference. Verify the west-side houses, central park, north/east school and arcade, and prominent storefront row. From avatar height, verify doors, school clock and rooftop signs read without the aerial view.

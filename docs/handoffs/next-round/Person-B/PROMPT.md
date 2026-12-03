@@ -8,6 +8,22 @@ The combined code passed the contract audit, Rojo build, 64 Luau compilations, B
 
 **Branch:** `codex/next-round-b-polish`. Own reference fidelity, traversal, touch UI and audio. Use the same integrated place as A before making changes.
 
+### Priority art pass · all six houses and Toys
+
+Use the [approved aerial reference](../main-map-reference.png) for the town composition. Use the matched Studio captures below as the minimum detail bar. The house preview is the positive benchmark. The Toys preview demonstrates façade detail, while the approved aerial reference determines the Toys height, footprint and proportions.
+
+| Target | Current build | Studio trial |
+|---|---|---|
+| Plot 01 | ![Original house](../visual-benchmark/before-house.jpg) | ![House detail benchmark](../visual-benchmark/after-house.jpg) |
+| Toys | ![Original Toys](../visual-benchmark/before-toys.jpg) | ![Façade-detail trial](../visual-benchmark/after-toys.jpg) |
+
+- **All six houses.** Build or adapt six complete exteriors at least as detailed as the house trial. Give every plot muted pastel horizontal siding, charcoal shingles, properly joined roof and eave geometry, white corner/window trim, divided recessed windows, and a porch with believable posts and stairs. Vary gables, dormers, porches and paint while keeping equal usable gameplay space. Finish one house first and use its avatar-height quality as the minimum for the remaining five.
+- **Toys.** Build a low, wide, single-storey retail bay. Use broad recessed display windows, a visible door, a striped awning and a readable TOYS sign with blocks and teddy above it. Keep the storefront in scale with Safehome and the rest of the row. Retain the existing Toys interaction prompt and category binding. The tall trial building is a detail reference only.
+- **Game fit.** Keep plot IDs, spawn markers, Bounds, entrances, park and routes compatible with the current integration. Fit exterior detail around the usable space. Use lightweight collision proxies as needed. Test R15 entry, child path clearance and Toys prompt interaction with real input. Export production pieces through the existing Rojo World path. The local trial used non-colliding editable previews.
+- **Evidence.** Produce matching Plot 01 and Toys screenshots using [the recorded camera and FOV](../visual-benchmark/README.md), plus one aerial frame and a frame showing all six homes. Report exact tip, verified traversal, and any imports that lose colour or fail to load. See [both GLB references and provenance](../visual-benchmark/README.md).
+
+### Remaining integration follow-up
+
 1. Capture a clean aerial frame matched to the [reference](../main-map-reference.png) and two street-height frames, one from the houses across the park and one looking down the shop row. Export PNGs with the exact build hash. Compare silhouette, visual density, materials, and readability of the school, arcade and storefront rooftop signs. Prioritize the most visible gaps.
 2. Walk the routes with real player input. Recheck the longest house-to-Toys route and the bench near Plot05's tested path. Check R15 approach and doorway clearance, bridge and alternate route, and that the storefront signs and native prompts are visible on approach. Fix demonstrated obstructions in World-owned paths.
 3. Test portrait and short landscape with touch or reliable device-simulator pointer input. Record actual activation for Toys, Safehome, Pranks, target selection, defence and event views. Check stale targeting and muted notice readability on both clients with A. Treat programmatic focus and MoveTo checks as separate evidence.
