@@ -224,7 +224,7 @@ local function addRoof(plot: Model, frame: CFrame, colour: Color3, variant: Vari
 end
 
 local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, variant: Variant)
-	localPart(plot, "DoorHeader", Vector3.new(4.5, 0.8, 0.28), frame * CFrame.new(0, 9.9, -0.53), shade(colour, 0.06), Enum.Material.SmoothPlastic, nil, false)
+	localPart(plot, "DoorHeader", Vector3.new(4.56, 0.36, 0.34), frame * CFrame.new(0, 6.75, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "DoorTrimLeft", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(-2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "DoorTrimRight", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "FrontDoor", Vector3.new(3.75, 6.2, 0.12), frame * CFrame.new(0, 3.35, -0.65), variant.doorColour, Enum.Material.WoodPlanks, nil, false)
