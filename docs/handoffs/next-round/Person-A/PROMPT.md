@@ -1,8 +1,17 @@
 # Paste into one Manus chat · Person A
 
+Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
+
+```bash
+git switch -c codex/next-round-a febc507bc137f400d1ead53356e081c9b96d94cc
+git rev-parse HEAD
+```
+
+The printed commit must match the full hash above before edits begin. If the branch already exists, verify its starting commit before continuing. The instructions and reference image are available on GitHub `main`.
+
 Use 10,000 credits as a planning ceiling if the 30,000-credit pool is split evenly. Prioritize integration and verified gameplay and reserve time to fix playtest findings.
 
-Read [Context](CONTEXT.md) and [Self-check](SELF-CHECK.md). In one ongoing chat, take ownership of the first complete playable candidate. Use the owner-released base. Give B and C the same full hash, contract revision and supported build command. A second chat is optional for isolated verification.
+Read [Context](CONTEXT.md) and [Self-check](SELF-CHECK.md). In one ongoing chat, take ownership of the first complete playable candidate. Share any coordinated contract decisions and the supported build command with B and C. A second chat is optional for isolated verification.
 
 1. Inventory the released tree and compare the exact A2, A5 and multiplayer repair tips with it. Port working fixes in reviewed increments. Keep the four remote names, payload shapes, plot markers and persisted schema stable unless Integration coordinates a deliberate change. Ask B and C for any required interface changes in writing.
 2. Assemble production startup, service dependencies, readiness, join/leave, respawn, plot reuse and cleanup. Use a scratch World and UI for early checks, then bind B's and C's real branches on the candidate.

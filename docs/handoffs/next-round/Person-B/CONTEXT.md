@@ -1,5 +1,9 @@
 # Person B · Main map and Roblox assets
 
+## Released gameplay baseline
+
+All three accounts start from [`febc507bc137f400d1ead53356e081c9b96d94cc`](https://github.com/MassGethu/Raise-a-Useless-Child/commit/febc507bc137f400d1ead53356e081c9b96d94cc), tagged `gameplay-baseline-v1`. The owner has released this commit for implementation. Read these handoffs and the map reference from GitHub `main`. Create your implementation branch from the gameplay hash, rather than from the documentation branch. This is the shared development starting point. Studio acceptance and publishing remain separate.
+
 The [owner's image](../main-map-reference.png) is the primary reference. Match the composition and player-height read. Six pastel gabled homes sit to the west, a fountain and playground anchor the park, a brick clock-tower school and neon arcade mark the northeast, and colourful shop fronts face the foreground street. Keep the sports field visible and use the lake, wooded hills, water tower and hillside title as backdrop.
 
 ## Creator Store asset matches

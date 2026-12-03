@@ -1,8 +1,17 @@
 # Paste into one Manus chat · Person B
 
+Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
+
+```bash
+git switch -c codex/next-round-b febc507bc137f400d1ead53356e081c9b96d94cc
+git rev-parse HEAD
+```
+
+The printed commit must match the full hash above before edits begin. If the branch already exists, verify its starting commit before continuing. The instructions and reference image are available on GitHub `main`.
+
 Use 10,000 credits as a planning ceiling if the 30,000-credit pool is split evenly. Prioritize reference-matched world and asset checks and reserve time to fix playtest findings.
 
-Read [Context](CONTEXT.md) and [Self-check](SELF-CHECK.md). Build the full reference neighbourhood in World-owned paths in one ongoing Manus chat. Use a second chat only for independent Studio review or asset inspection. Confirm the released baseline with A.
+Read [Context](CONTEXT.md) and [Self-check](SELF-CHECK.md). Build the full reference neighbourhood in World-owned paths in one ongoing Manus chat. Use a second chat only for independent Studio review or asset inspection.
 
 1. Greybox six houses, four on the northwest street and two round the southwest bend. Place the central park, school/arcade to the northeast, sports field to the east and commercial row to the southeast. Sketch the view from the reference camera and a clear route from each spawn. Aim for roughly 15 seconds from a home to the shop at normal avatar speed.
 2. Build three modular home shells and vary porches, roofs, and siding to get six legible lots. Keep the six plot markers and usable child bounds per v1. Assemble archways, steps and sidewalks at R15 scale. Style houses as pastel siding, charcoal roofs, white trim, small gardens and a few parked cars.
