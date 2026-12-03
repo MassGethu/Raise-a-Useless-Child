@@ -1,0 +1,32 @@
+# Paste into one Manus chat · Person B
+
+Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
+
+```bash
+git switch -c codex/next-round-b febc507bc137f400d1ead53356e081c9b96d94cc
+git rev-parse HEAD
+```
+
+The printed commit must match the full hash above before edits begin. If the branch already exists, verify its starting commit before continuing. The instructions and reference image are available on GitHub `main`.
+
+Prioritize reference-matched world and asset checks and reserve time to fix playtest findings.
+
+Read [Context](CONTEXT.md) and [Self-check](SELF-CHECK.md). Build the full reference neighbourhood and client experience in one ongoing Manus chat. Stay within World and client UI ownership. Use a second chat only if useful for independent testing. Use your primary account first. Before its credits run out, checkpoint the branch and record its full tip hash, changes, checks and next action. Continue that same branch from the saved tip on your reserve account. The reserve account inherits your assignment and does not start a separate workstream.
+
+## World and assets
+
+1. Greybox six houses, four on the northwest street and two round the southwest bend. Place the central park, school/arcade to the northeast, sports field to the east and commercial row to the southeast. Sketch the view from the reference camera and a clear route from each spawn. Aim for roughly 15 seconds from a home to the shop at normal avatar speed.
+2. Build three modular home shells and vary porches, roofs, and siding to get six legible lots. Keep the six plot markers and usable child bounds per v1. Assemble archways, steps and sidewalks at R15 scale. Style houses as pastel siding, charcoal roofs, white trim, small gardens and a few parked cars.
+3. Model the park's fountain, playground, pond bridge, small stage and main path crossings. Give every destination a level route without requiring the bridge. Build readable school and arcade forecourts and use the sports field for atmosphere and navigation.
+4. Build the Toys, Safehome, Café and Pranks fronts on one believable high street. Preserve World.Shop and CompetitionArea. Wire presentation-only prompts for Toys, Safehome, Pranks, school and arcade so they can open the right existing category or event view without changing the server contract. Use Café and the track as scenery for this release.
+5. Shortlist at most two candidates per visual family. In a scratch place record source, creator, selected pieces, retained media, scale and collisions. Copy only approved art, leave scripts and package links in donor staging, and keep the unverified third-party park GLBs out. Export permitted production components through Rojo. Use original Studio primitives to fill gaps.
+6. Capture the same aerial angle as the reference and a street-level frame from a house toward the park and from the shop toward the school. Run the self-check and deliver the exact branch, tip, clean place build, two captures and asset inventory to A.
+
+## Mobile UI, first session and feedback
+
+1. Compare the B5 shell and B6 feedback against the candidate. Keep a single client startup, one set of subscriptions and stable remote payloads. Preserve revision handling and exact server-confirmed balances. Clear balances and private maps for pre-ready display. Use a scratch server while A's build is unavailable.
+2. Guide a first-time player from spawn to their child, then to the Toy shop and the affordable textbook. Open the right shop category from each storefront using your World bindings. Keep all actions accessible by touch and retain a fallback shop entry.
+3. Make targeting clear when a neighbour moves away or leaves. Disable stale confirmation. Distinguish an item that was blocked from the defence that blocked it. Show disruption and both backfires from both perspectives, with the beneficiary explicit.
+4. Place the school and arcade event countdowns and results in the town context. Clarify where to go, when an event begins and who won without adding unapproved remotes. Follow A's server clock and existing Notice payloads.
+5. Add readable effects and audio. Use distinct purchase, disruption, blocked, backfire and competition cues. Verify only one playback for one event, respect mute, and handle missing audio IDs quietly. Record cue provenance and IDs or pending approvals.
+6. Exercise the first five minutes with A's real server and your World build. Fix the concrete issues first-time players encounter on portrait and landscape layouts. Deliver the exact client tip, a reproducible Rojo build or scratch sample, screenshots, input evidence, and known gaps.
