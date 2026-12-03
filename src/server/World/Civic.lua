@@ -1,7 +1,7 @@
 --!strict
 
 local P = require(script.Parent.Primitives)
-local SchoolInterior = require(script.Parent.SchoolInterior)
+local School = require(script.Parent.School)
 
 local Civic = {}
 local BRICK = Color3.fromRGB(177, 83, 72)
@@ -54,30 +54,7 @@ local function storefront(parent: Model, name: string, position: Vector3, colour
 end
 
 local function buildSchool(parent: Model): Model
-	local school = P.model(parent, "School")
-	school:SetAttribute("TownDestination", "maths_exam")
-	-- Hollow brick shell + furnished interior preserving the exact exterior footprint & silhouette.
-	SchoolInterior.build(school)
-	P.part(school, "SchoolRoof", Vector3.new(51, 1.2, 21), CFrame.new(71, 14.5, -60), BRICK_DARK, Enum.Material.Slate)
-	-- Symmetric front facade with a 10-stud clear entrance.
-	P.part(school, "FacadeLeft", Vector3.new(16, 10, 0.7), CFrame.new(56, 6.5, -50.7), BRICK_DARK, Enum.Material.Brick)
-	P.part(school, "FacadeRight", Vector3.new(16, 10, 0.7), CFrame.new(86, 6.5, -50.7), BRICK_DARK, Enum.Material.Brick)
-	P.part(school, "EntranceHeader", Vector3.new(14, 2.2, 0.7), CFrame.new(71, 10.8, -50.7), CREAM, Enum.Material.SmoothPlastic)
-	P.part(school, "EntranceStep", Vector3.new(14, 0.6, 4), CFrame.new(71, 0.55, -53), CREAM, Enum.Material.Concrete)
-	P.part(school, "DoorLeft", Vector3.new(4.2, 8, 0.3), CFrame.new(65.5, 4.9, -49.8) * CFrame.Angles(0, math.rad(-58), 0), Color3.fromRGB(87, 151, 195), Enum.Material.Glass, 0.25, false)
-	P.part(school, "DoorRight", Vector3.new(4.2, 8, 0.3), CFrame.new(76.5, 4.9, -49.8) * CFrame.Angles(0, math.rad(58), 0), Color3.fromRGB(87, 151, 195), Enum.Material.Glass, 0.25, false)
-	for x = 49, 93, 11 do
-		P.part(school, "Window", Vector3.new(5, 3, 0.3), CFrame.new(x, 7, -50.8), Color3.fromRGB(146, 215, 240), Enum.Material.Glass, 0.15, false)
-	end
-	local tower = P.model(school, "ClockTower")
-	-- Start Tower shaft above the roof deck (Y=14.0) so the exterior silhouette is preserved without blocking the interior.
-	P.part(tower, "Tower", Vector3.new(10, 16.5, 10), CFrame.new(71, 22.25, -60), BRICK_DARK, Enum.Material.Brick)
-	P.wedge(tower, "TowerRoof", Vector3.new(12, 5, 12), CFrame.new(71, 33, -60), Color3.fromRGB(49, 55, 71), Enum.Material.Slate)
-	local clock = P.cylinder(tower, "ClockFace", Vector3.new(0.45, 5.6, 5.6), CFrame.new(71, 24, -54.7) * CFrame.Angles(math.rad(90), 0, 0), CREAM, Enum.Material.SmoothPlastic)
-	P.part(clock, "ClockHand", Vector3.new(0.25, 2.1, 0.2), clock.CFrame * CFrame.new(0, 0.45, -0.32), BRICK_DARK, Enum.Material.SmoothPlastic, nil, false)
-	local board = sign(school, "SchoolSign", Vector3.new(71, 16.7, -50.9), Vector3.new(17, 2.8, 0.5), Color3.fromRGB(72, 111, 177), "PENCILBROOK SCHOOL")
-	P.prompt(board, "maths_exam", "Maths Exam", "Enter")
-	return school
+	return School.build(parent)
 end
 
 local function buildArcade(parent: Model): Model
