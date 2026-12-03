@@ -41,9 +41,9 @@ function Fountain.build(parent: Instance, centre: Vector3): Model
 	local fountain = P.model(parent, "Fountain")
 
 	-- Circular stone plaza with decorative outer curb and inner radial apron.
-	P.cylinder(fountain, "PlazaOuterRing", Vector3.new(25.5, 0.22, 25.5), CFrame.new(centre + Vector3.new(0, 0.64, 0)), PLAZA_RING, Enum.Material.Cobblestone, nil, true)
-	P.cylinder(fountain, "PlazaDeck", Vector3.new(23.2, 0.24, 23.2), CFrame.new(centre + Vector3.new(0, 0.67, 0)), PLAZA_PAVE, Enum.Material.Concrete, nil, true)
-	P.cylinder(fountain, "PlazaInnerAccent", Vector3.new(15.2, 0.26, 15.2), CFrame.new(centre + Vector3.new(0, 0.69, 0)), PLAZA_RING, Enum.Material.Cobblestone, nil, true)
+		P.cylinder(fountain, "PlazaOuterRing", Vector3.new(25.5, 0.22, 25.5), CFrame.new(centre + Vector3.new(0, 0.65, 0)), PLAZA_RING, Enum.Material.Cobblestone, nil, true)
+		P.cylinder(fountain, "PlazaDeck", Vector3.new(23.2, 0.24, 23.2), CFrame.new(centre + Vector3.new(0, 0.68, 0)), PLAZA_PAVE, Enum.Material.Concrete, nil, true)
+		P.cylinder(fountain, "PlazaInnerAccent", Vector3.new(15.2, 0.26, 15.2), CFrame.new(centre + Vector3.new(0, 0.70, 0)), PLAZA_RING, Enum.Material.Cobblestone, nil, true)
 
 	-- Stepped octagonal/circular stone plinth base.
 	P.cylinder(fountain, "BaseStep", Vector3.new(13.2, 0.5, 13.2), CFrame.new(centre + Vector3.new(0, 0.98, 0)), STONE_TRIM, Enum.Material.Cobblestone, nil, true)

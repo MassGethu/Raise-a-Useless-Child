@@ -192,9 +192,16 @@ function PondAndBridge.build(park: Model, centre: Vector3): Model
 
 		-- Clean stone approach spurs connecting the arched footbridge north to CrossWalk (Z=4)
 		-- and south to the park PerimeterWalk (Z=34.4), while MainWalk (X=21) remains an open bypass.
-		P.part(park, "PondBridgeNorthSpur", Vector3.new(6.8, 0.16, 7.6), CFrame.new(centre.X, 0.69, centre.Z - 12.8), PATH, Enum.Material.Concrete, nil, true)
-		P.part(park, "PondBridgeSouthSpur", Vector3.new(6.8, 0.16, 6.2), CFrame.new(centre.X, 0.69, centre.Z + 12.0), PATH, Enum.Material.Concrete, nil, true)
-		P.part(park, "PondBridgeSpurBorder", Vector3.new(7.4, 0.13, 7.8), CFrame.new(centre.X, 0.66, centre.Z - 12.8), PATH_BORDER, Enum.Material.Cobblestone, nil, false)
+		-- Trimmed cleanly to CrossWalk south edge (Z = 3.9) and PerimeterWalkNS north edge (Z = 33.0) with zero overlap.
+		local northZ0, northZ1 = 3.9, centre.Z - 9.4
+		if northZ1 > northZ0 then
+			P.part(park, "PondBridgeNorthSpur", Vector3.new(6.8, 0.16, northZ1 - northZ0), CFrame.new(centre.X, 0.67, (northZ0 + northZ1) * 0.5), PATH, Enum.Material.Concrete, nil, true)
+			P.part(park, "PondBridgeSpurBorder", Vector3.new(7.4, 0.12, northZ1 - northZ0), CFrame.new(centre.X, 0.64, (northZ0 + northZ1) * 0.5), PATH_BORDER, Enum.Material.Cobblestone, nil, false)
+		end
+		local southZ0, southZ1 = centre.Z + 9.4, 33.0
+		if southZ1 > southZ0 then
+			P.part(park, "PondBridgeSouthSpur", Vector3.new(6.8, 0.16, southZ1 - southZ0), CFrame.new(centre.X, 0.67, (southZ0 + southZ1) * 0.5), PATH, Enum.Material.Concrete, nil, true)
+		end
 
 		return pond
 end

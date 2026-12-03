@@ -62,28 +62,36 @@ function Park.build(parent: Model): Model
 	end
 
 	-- Symmetrical perimeter promenade framing all four edges of the park.
+	-- All flat walkways share exact top Y = 0.75 (center Y = 0.67, thickness = 0.16)
+	-- and butt cleanly against each other with ZERO coplanar overlap / Z-fighting.
 	for _, sz in { -1, 1 } do
-		P.part(park, "PerimeterWalkNS", Vector3.new(87.2, 0.16, 2.8), CFrame.new(CX, 0.65, CZ + sz * 34.4), PATH, Enum.Material.Concrete, nil, true)
+		P.part(park, "PerimeterWalkNS", Vector3.new(87.6, 0.16, 2.8), CFrame.new(CX, 0.67, CZ + sz * 34.4), PATH, Enum.Material.Concrete, nil, true)
 	end
 	for _, sx in { -1, 1 } do
-		P.part(park, "PerimeterWalkEW", Vector3.new(2.8, 0.16, 71.2), CFrame.new(CX + sx * 42.4, 0.65, CZ), PATH, Enum.Material.Concrete, nil, true)
+		-- Trimmed between Z = -33.0 and +33.0 so it butts flush against PerimeterWalkNS at all 4 corners.
+		P.part(park, "PerimeterWalkEW", Vector3.new(2.8, 0.16, 66.0), CFrame.new(CX + sx * 42.4, 0.67, CZ), PATH, Enum.Material.Concrete, nil, true)
 	end
 
-	-- Uninterrupted symmetrical north-south and east-west axial walkways with stone curbs.
-	P.part(park, "MainWalkCurb", Vector3.new(10.8, 0.14, 71.6), CFrame.new(CX, 0.63, CZ), PATH_CURB, Enum.Material.Cobblestone, nil, false)
-	P.part(park, "MainWalk", Vector3.new(9.6, 0.16, 71.2), CFrame.new(CX, 0.67, CZ), PATH, Enum.Material.Concrete, nil, true)
-	P.part(park, "CrossWalkCurb", Vector3.new(87.6, 0.14, 9.0), CFrame.new(CX, 0.64, CZ), PATH_CURB, Enum.Material.Cobblestone, nil, false)
-	P.part(park, "CrossWalk", Vector3.new(87.2, 0.16, 7.8), CFrame.new(CX, 0.68, CZ), PATH, Enum.Material.Concrete, nil, true)
+	-- Symmetrical north-south and east-west axial walkways trimmed cleanly between the
+	-- Fountain Plaza outer ring (radius 12.75) and the PerimeterWalk inner edge (Z = +/-33.0, X = 21 +/- 41.0).
+	for _, sz in { -1, 1 } do
+		P.part(park, "MainWalkCurb", Vector3.new(10.8, 0.12, 21.4), CFrame.new(CX, 0.64, CZ + sz * 22.3), PATH_CURB, Enum.Material.Cobblestone, nil, false)
+		P.part(park, "MainWalk", Vector3.new(9.6, 0.16, 21.4), CFrame.new(CX, 0.67, CZ + sz * 22.3), PATH, Enum.Material.Concrete, nil, true)
+	end
+	for _, sx in { -1, 1 } do
+		P.part(park, "CrossWalkCurb", Vector3.new(29.4, 0.12, 9.0), CFrame.new(CX + sx * 26.3, 0.64, CZ), PATH_CURB, Enum.Material.Cobblestone, nil, false)
+		P.part(park, "CrossWalk", Vector3.new(29.4, 0.16, 7.8), CFrame.new(CX + sx * 26.3, 0.67, CZ), PATH, Enum.Material.Concrete, nil, true)
+	end
 
 	-- Symmetrical decorative stone paver bands along both axes (flush, non-colliding).
 	for _, d in { 15, 22, 29 } do
 		for _, sz in { -1, 1 } do
-			P.part(park, "PaverBandNS", Vector3.new(9.2, 0.04, 0.55), CFrame.new(CX, 0.76, CZ + sz * d), PATH_CURB, Enum.Material.Cobblestone, nil, false)
+			P.part(park, "PaverBandNS", Vector3.new(9.2, 0.03, 0.55), CFrame.new(CX, 0.765, CZ + sz * d), PATH_CURB, Enum.Material.Cobblestone, nil, false)
 		end
 	end
 	for _, d in { 16, 24, 32, 39 } do
 		for _, sx in { -1, 1 } do
-			P.part(park, "PaverBandEW", Vector3.new(0.55, 0.04, 7.4), CFrame.new(CX + sx * d, 0.76, CZ), PATH_CURB, Enum.Material.Cobblestone, nil, false)
+			P.part(park, "PaverBandEW", Vector3.new(0.55, 0.03, 7.4), CFrame.new(CX + sx * d, 0.765, CZ), PATH_CURB, Enum.Material.Cobblestone, nil, false)
 		end
 	end
 
