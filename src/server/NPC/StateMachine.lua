@@ -5,7 +5,7 @@
 -- the Studio command bar through DevTests without a running server.
 
 local Activities = require(script.Parent.Activities)
-
+local ActivityToken = require(script.Parent.ActivityToken)
 local StateMachine = {}
 
 -- Builds the weighted candidate list. Kept separate from choose() so tests can
@@ -79,6 +79,21 @@ function StateMachine.durationFor(rng, activity, cfg)
 	local low = range[1] or cfg.activityDuration.min
 	local high = range[2] or cfg.activityDuration.max
 	return rng:NextNumber(low, high)
+end
+
+-- Action-context lifecycle. These additions do not alter the existing
+-- selection API; Controller/A3 action code can use them without importing the
+-- registry directly.
+function StateMachine.issue(context, actionId)
+	return ActivityToken.issue(context, actionId)
+end
+
+function StateMachine.current(context)
+	return ActivityToken.current(context)
+end
+
+function StateMachine.invalidate(context, expectedToken)
+	return ActivityToken.invalidate(context, expectedToken)
 end
 
 return StateMachine

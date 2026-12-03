@@ -38,10 +38,12 @@ Config.DEFAULTS = {
 	waypointHold = { min = 1.0, max = 2.5 },
 	defaultWanderRadius = 4, -- used when the plot supplies no Bounds part
 	groundOffset = 3, -- root height above the ChildSpawn marker
+	stallTimeout = 2, -- seconds without progress before a waypoint is dropped
 
 	-- Effects
 	maxDisruption = 8, -- seconds, contract ceiling
 	reactionFlash = true,
+	majorBenefitDelta = 6, -- compatibility for old untiered +2/+6 benefit IDs
 	benefitHold = 3.5, -- seconds a backfire reaction stays visible
 
 	-- Stats
@@ -59,20 +61,37 @@ Config.DEFAULTS = {
 	publishOnActivityChange = true,
 }
 
+function Config.isFiniteNumber(n)
+	return type(n)=="number" and n==n and math.abs(n)<math.huge
+end
+
+-- Current table-valued settings are flat numeric ranges. Copy their containers
+-- so resolved runtime settings cannot mutate defaults or caller overrides.
+local function copyValue(value)
+	return if type(value) == "table" then table.clone(value) else value
+end
+
 function Config.resolve(overrides)
 	local cfg = {}
 	for key, value in Config.DEFAULTS do
-		cfg[key] = value
+		cfg[key] = copyValue(value)
 	end
 
 	if type(overrides) == "table" then
 		for key, value in overrides do
-			if cfg[key] == nil or type(value) == type(cfg[key]) then
-				cfg[key] = value
+			if cfg[key] ~= nil and type(value) == type(cfg[key]) and (type(value) ~= "number" or Config.isFiniteNumber(value)) then
+				cfg[key] = copyValue(value)
 			end
 		end
 	end
 
+	cfg.statMin=math.clamp(cfg.statMin,0,100)
+	cfg.statMax=math.clamp(cfg.statMax,cfg.statMin,100)
+	cfg.tickRate=math.clamp(cfg.tickRate,1,60)
+	cfg.maxDisruption=math.clamp(cfg.maxDisruption,0,8)
+	cfg.majorBenefitDelta=math.max(0.001,cfg.majorBenefitDelta)
+	-- Successful backfires must remain visible for at least one default tick.
+	cfg.benefitHold=math.max(0.05,cfg.benefitHold)
 	return cfg
 end
 
@@ -81,7 +100,7 @@ function Config.sanitizeStats(source, cfg)
 	local stats = {}
 	for _, key in Config.STAT_KEYS do
 		local value = type(source) == "table" and source[key] or nil
-		if type(value) ~= "number" or value ~= value then
+		if not Config.isFiniteNumber(value) then
 			value = Config.BASE_STATS[key]
 		end
 		stats[key] = math.clamp(value, cfg.statMin, cfg.statMax)

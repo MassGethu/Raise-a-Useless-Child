@@ -1,16 +1,32 @@
 --!nonstrict
--- NPC/Reactions.lua
--- Temporary effects the child can visibly suffer or enjoy.
+-- Candidate for src/server/NPC/Reactions.lua
 --
--- Multiplayer decides who is hit, for how long, and whether an attempt
--- backfires; this module only decides what the child looks like while it
--- happens. effectId values are the frozen sabotage IDs, with a generic
--- fallback so an unexpected ID still produces a readable reaction instead of
--- a silent no-op.
+-- This module owns presentation data only. Multiplayer owns outcome selection;
+-- Economy owns persistent stat updates. `benefitId` remains the raw sabotage ID
+-- used by B: suspicious_candy, gaming_console, drum_kit, fake_homework,
+-- or toy_monkey.
 
 local Reactions = {}
 
--- pose, colour flash, label, and the short stat nudge applied on arrival.
+-- These are the only child stat keys accepted by Controller.applyBenefit.
+-- Keep this list aligned with the frozen contract and B's Config.STAT_KEYS.
+Reactions.STAT_KEYS = {
+	intelligence = true,
+	gaming = true,
+	fitness = true,
+	happiness = true,
+	chaos = true,
+}
+
+Reactions.SABOTAGE_IDS = {
+	"suspicious_candy",
+	"gaming_console",
+	"drum_kit",
+	"fake_homework",
+	"toy_monkey",
+}
+
+-- Pose, colour flash, label, and the short stat nudge applied on arrival.
 Reactions.DISRUPTIONS = {
 	suspicious_candy = {
 		label = "SUGAR RUSH",
@@ -57,47 +73,66 @@ Reactions.GENERIC = {
 	stats = {},
 }
 
--- Backfire outcomes: the attack lands, but the victim gets better.
--- benefitId is the sabotage ID that backfired.
-Reactions.BENEFITS = {
+local BENEFIT_COLOR = Color3.fromRGB(130, 255, 170)
+
+local function benefit(label, pose, unlockActivityId)
+	return {
+		label = label,
+		pose = pose,
+		color = BENEFIT_COLOR,
+		unlockActivityId = unlockActivityId,
+	}
+end
+
+-- B currently sends the raw sabotage ID for both minor_benefit and
+-- major_benefit. The `minor` entries intentionally preserve the existing
+-- raw-ID presentation and DevTests. `major` entries are available through
+-- Reactions.benefit(id, "major") when the integration layer has a tier signal.
+Reactions.BENEFIT_TIERS = {
 	gaming_console = {
-		label = "Actually got good",
-		pose = "cheer",
-		color = Color3.fromRGB(130, 255, 170),
-		unlockActivityId = "gaming",
+		minor = benefit("Actually got good", "cheer", "gaming"),
+		major = benefit("Ranked champion", "cheer", "gaming"),
 	},
 	suspicious_candy = {
-		label = "Energy for homework",
-		pose = "flex",
-		color = Color3.fromRGB(130, 255, 170),
-		unlockActivityId = "book_eating",
+		minor = benefit("Energy for homework", "flex", "book_eating"),
+		major = benefit("Sugar-powered scholar", "flex", "book_eating"),
 	},
 	drum_kit = {
-		label = "New music career",
-		pose = "dance",
-		color = Color3.fromRGB(130, 255, 170),
-		unlockActivityId = "podcast",
+		minor = benefit("New music career", "dance", "podcast"),
+		major = benefit("Sold-out drummer", "dance", "podcast"),
 	},
 	fake_homework = {
-		label = "Studied the wrong page",
-		pose = "cheer",
-		color = Color3.fromRGB(130, 255, 170),
-		unlockActivityId = "book_eating",
+		minor = benefit("Studied the wrong page", "cheer", "book_eating"),
+		major = benefit("Homework loophole", "cheer", "book_eating"),
 	},
 	toy_monkey = {
-		label = "Monkey sidekick",
-		pose = "dance",
-		color = Color3.fromRGB(130, 255, 170),
-		unlockActivityId = "aliens",
+		minor = benefit("Monkey sidekick", "dance", "aliens"),
+		major = benefit("Monkey business empire", "dance", "aliens"),
 	},
 }
 
-Reactions.GENERIC_BENEFIT = {
-	label = "Lucky break!",
-	pose = "cheer",
-	color = Color3.fromRGB(130, 255, 170),
-	unlockActivityId = nil,
-}
+for _, tiers in Reactions.BENEFIT_TIERS do
+	tiers.major.color = Color3.fromRGB(255,205,74)
+	tiers.major.pose = if tiers.minor.pose == "dance" then "cheer" else "dance"
+end
+
+-- Frozen callers use Reactions.BENEFITS[id] and Reactions.benefit(id).
+-- Keep that table flat and compatible; raw IDs resolve to the old/default
+-- minor presentation until a tier is supplied explicitly.
+Reactions.BENEFITS = {}
+for benefitId, tiers in Reactions.BENEFIT_TIERS do
+	Reactions.BENEFITS[benefitId] = tiers.minor
+end
+
+Reactions.GENERIC_BENEFIT = benefit("Lucky break!", "cheer", nil)
+
+function Reactions.isValidStatKey(statKey)
+	return type(statKey) == "string" and Reactions.STAT_KEYS[statKey] == true
+end
+
+function Reactions.isValidBenefitId(benefitId)
+	return type(benefitId) == "string" and Reactions.BENEFIT_TIERS[benefitId] ~= nil
+end
 
 function Reactions.disruption(effectId)
 	if type(effectId) == "string" and Reactions.DISRUPTIONS[effectId] then
@@ -106,9 +141,19 @@ function Reactions.disruption(effectId)
 	return Reactions.GENERIC
 end
 
-function Reactions.benefit(benefitId)
-	if type(benefitId) == "string" and Reactions.BENEFITS[benefitId] then
-		return Reactions.BENEFITS[benefitId]
+-- The second argument is additive and optional. Existing calls with one raw
+-- sabotage ID keep their prior behaviour; explicit "minor" or "major" selects
+-- the matching presentation without changing the frozen dot API.
+function Reactions.benefit(benefitId, tier)
+	local tiers = type(benefitId) == "string" and Reactions.BENEFIT_TIERS[benefitId] or nil
+	if tiers then
+		if tier == "major" then
+			return tiers.major
+		end
+		if tier == "minor" then
+			return tiers.minor
+		end
+		return tiers.minor
 	end
 	return Reactions.GENERIC_BENEFIT
 end
