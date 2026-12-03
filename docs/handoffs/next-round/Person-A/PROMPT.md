@@ -1,4 +1,27 @@
-# Paste into one Manus chat · Person A
+# Next Manus chat · Person A
+
+## Integration follow-up
+
+Start from the integrated source at `1dd5b42d3aed04919608bd1f24e444a891c062c2` on [the combined review branch](https://github.com/MassGethu/Raise-a-Useless-Child/tree/codex/next-round-combined-review). This commit contains A `1b2ac49` and B `ab37736` and the shared map reference. It replaces the original gameplay baseline for this follow-up. Read the original packet below for scope and context. Use one ongoing Manus chat. Make small commits in your own follow-up branch and push it for review. Keep main, the original Manus branches, and published places under owner control.
+
+The combined code passed the contract audit, Rojo build, 64 Luau compilations, B's client regression harness and whitespace checks. Those checks used the exact A+B source tree. Integrated Studio multiplayer, physical touch, live save and approved audio playback still need evidence.
+
+**Branch:** `codex/next-round-a-acceptance`. Use the clean combined Rojo place and own the real server/playtest gate.
+
+1. Run Studio Server & Clients with two clients in the same session. Record the candidate hash and build. Verify distinct ownership and spawns, textbook purchase and shared child reaction, browse/attack interaction, respawn, leave and plot reclaim. Check for Script/Output errors.
+2. In a local test configuration, exercise disruption and both backfire tiers deterministically. Cover paid charge conservation on rejection, one Menace reward for disruption, zero attacker Menace on backfire, temporary stat restoration, shield clear and one competition payout. Keep forced outcomes and test drivers out of production. Note expected and actual charge, currency and stat deltas on both clients.
+3. Run a six-client claim/reclaim smoke and both competitions where resources allow. Check durable saves and stale-write protection only in the owner's designated test experience. Label any unavailable case and its blocker.
+4. Fix server and integration regressions discovered in these checks. Coordinate any UI/World changes with B. Rerun affected cases. Review the differences from main's older UI commit with B before later promotion. Deliver exact source tip, build, test log and a merge recommendation with remaining release gates.
+
+### Central park art pass
+
+Build the central park in parallel with B's six houses and Toys. Use the [central park asset kit](CONTEXT.md#central-park-asset-kit) for exact Roblox donor IDs, the existing bench RBXM and visual reference links. Use the [approved town image](../main-map-reference.png) for park composition and the [Studio art benchmark](../visual-benchmark/README.md) for the level of detail. Keep the park inside its current footprint. Make the fountain the centrepiece, give the playground real slide and swing silhouettes, and refine the pond bridge, pavilion, small stage, paths and planting. Keep connectors to the existing sidewalks, the bridge bypass and sightlines from the surrounding lots and shops.
+
+Your World edits are limited to `src/server/World/Park.lua` and any new park-only modules or model files under `src/server/World/ParkAssets/`. Preserve `Park.build(parent)` and the `Workspace.Neighbourhood.Park` identity. Coordinate with B before any change to shared helpers, roads, terrain or adjacent entrances. Use primitives or verified, permitted assets. Keep the unverified park GLBs out. Submit the park as a separate small commit from server fixes. Capture one ground-level shot and one aerial shot, then walk across the bridge and its alternate route in Studio.
+
+## Original work packet
+
+Use the current follow-up scope and ownership above if an older assignment below differs.
 
 Start your implementation branch at the released gameplay commit `febc507bc137f400d1ead53356e081c9b96d94cc` (tag `gameplay-baseline-v1`). Fetch from `origin`, then run the following in a clean checkout.
 

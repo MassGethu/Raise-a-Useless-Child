@@ -89,11 +89,12 @@ function Polish.apply(world: Model)
  P.part(detail,"HighStreetSidewalk",Vector3.new(135,.2,6),CFrame.new(73,.64,66),Color3.fromRGB(218,217,202),Enum.Material.Concrete)
  for _,x in {-130,-90,-50,-10} do P.part(detail,"RoadCentreDash",Vector3.new(8,.1,.35),CFrame.new(x,.72,-46),WHITE,Enum.Material.SmoothPlastic,nil,false) end
  for _,x in {16,49,82,115} do for z=39,45,2 do P.part(detail,"ZebraCrossing",Vector3.new(6,.1,.8),CFrame.new(x,.73,z),WHITE,Enum.Material.SmoothPlastic,nil,false) end end
- for _,pos in {Vector3.new(-4,0,-12),Vector3.new(3,0,10),Vector3.new(46,0,-12),Vector3.new(61,0,4),Vector3.new(-113,0,-25),Vector3.new(-76,0,14),Vector3.new(-49,0,-10)} do
-  P.tree(detail,pos,.85,Color3.fromRGB(77,154,88))
- end
- for _,xz in {{5,-9},{36,-9},{47,33},{-4,8},{-128,22}} do bench(detail,xz[1],xz[2]) end
- -- Skyline trees are deliberately outside the walkable play district.
+	 -- Park trees and benches are owned symmetrically by Park.lua; keep only west-lawn trees and Plot 05 roadside bench here.
+	 for _,pos in {Vector3.new(-113,0,-25),Vector3.new(-76,0,14),Vector3.new(-49,0,-10)} do
+	  P.tree(detail,pos,.85,Color3.fromRGB(77,154,88))
+	 end
+	 for _,xz in {{-128,22}} do bench(detail,xz[1],xz[2]) end
+	 -- Skyline trees are deliberately outside the walkable play district.
  for x=-151,158,15 do
   P.tree(detail,Vector3.new(x,0,-100-(x%3)*3),1.25,Color3.fromRGB(54,123,76))
  end
