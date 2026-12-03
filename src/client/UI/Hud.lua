@@ -164,6 +164,26 @@ function Hud.new(parent: Instance, store: any): any
 		Size = UDim2.fromOffset(468, 64),
 		Parent = self.banner,
 	})
+	self.destination = Util.panel({
+		Name = "TownDestination",
+		Size = UDim2.fromOffset(500, 58),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 164),
+		BackgroundColor3 = Theme.Colors.raisedHot,
+		Visible = false,
+		Parent = self.root,
+	})
+	self.destinationText = Util.label({
+		Text = "",
+		Font = Theme.Fonts.header,
+		TextSize = Theme.Text.body,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.fromOffset(476, 58),
+		Parent = self.destination,
+	})
+	self.destinationToken = 0
 
 	self.lastCash = -1
 	self.lastMenace = -1
@@ -188,7 +208,9 @@ function Hud:setPortrait(portrait: boolean)
 			self.firstMinute.Size = UDim2.fromOffset(460, 104)
 			self.firstMinute.Position = UDim2.fromOffset(18, 92)
 			self.guideText.Size = UDim2.fromOffset(428, 60)
-			self.protection.Position = UDim2.new(1, -18, 0, 88)
+				self.protection.Position = UDim2.new(1, -18, 0, 88)
+				self.destination.Size = UDim2.fromOffset(540, 64)
+				self.destinationText.Size = UDim2.fromOffset(516, 64)
 		else
 		self.root.Position = UDim2.fromOffset(0, 44)
 		cashPanel.Size = UDim2.fromOffset(232, 80)
@@ -198,9 +220,31 @@ function Hud:setPortrait(portrait: boolean)
 			self.firstMinute.Size = UDim2.fromOffset(460, 96)
 			self.firstMinute.Position = UDim2.fromOffset(24, 92)
 			self.guideText.Size = UDim2.fromOffset(428, 52)
-			self.protection.Position = UDim2.new(1, -24, 0, 0)
+				self.protection.Position = UDim2.new(1, -24, 0, 0)
+				self.destination.Size = UDim2.fromOffset(500, 58)
+				self.destinationText.Size = UDim2.fromOffset(476, 58)
+		end
 	end
-end
+
+	function Hud:showDestination(destination: string)
+		local labels = {
+			maths_exam = "SCHOOL · Maths Exam\nServer countdown and results appear here.",
+			gaming_tournament = "ARCADE · Gaming Tournament\nServer countdown and results appear here.",
+		}
+		local text = labels[destination]
+		if not text then
+			return
+		end
+		self.destinationToken += 1
+		local token = self.destinationToken
+		self.destinationText.Text = text
+		self.destination.Visible = true
+		task.delay(4, function()
+			if self.destinationToken == token then
+				self.destination.Visible = false
+			end
+		end)
+	end
 
 function Hud:pulse(scale: UIScale)
 	scale.Scale = 1.18
@@ -240,7 +284,7 @@ function Hud:render(state: any)
 			self.guideText.Text = "Your house is loading. Your first purchase and free trick will appear here."
 		elseif not state.ownedItems[Config.FirstPurchaseId] then
 			self.guideTitle.Text = "START HERE  ·  FIRST PURCHASE"
-			self.guideText.Text = "Open SHOP and buy the affordable Textbook. Then tap SABOTAGE for the free starter trick."
+			self.guideText.Text = "Find your child at HOME, then visit TOYS for the affordable Textbook. SHOP works anywhere."
 		else
 			self.guideTitle.Text = "NEXT MOVE  ·  FREE STARTER TRICK"
 			self.guideText.Text = "Tap SABOTAGE, select a neighbour, and use Suspicious Candy. Free attempts: ready. Paid charges: " .. tostring(paidCharges) .. "."
@@ -266,14 +310,14 @@ function Hud:renderClock(state: any)
 
 	local competition = state.competition or { phase = "idle" }
 	if competition.phase == "announced" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.title(competition.typeId or competition.eventId)
 		local left = competition.endsAt and math.max(0, competition.endsAt - now) or 0
 		self.banner.Visible = true
 		self.banner.BackgroundColor3 = Theme.Colors.raised
 		self.bannerText.TextColor3 = Theme.Colors.warn
 		self.bannerText.Text = event .. " starts in " .. Format.time(left)
 	elseif competition.phase == "resolved" then
-		local event = Format.title(competition.eventId or competition.typeId)
+		local event = Format.title(competition.typeId or competition.eventId)
 		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
 		local name = winner and winner.DisplayName or "Someone"
 		self.banner.Visible = true

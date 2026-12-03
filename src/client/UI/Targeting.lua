@@ -405,8 +405,12 @@ function Targeting:refreshRows()
 		if stroke then
 			stroke.Color = self.selectedUserId == target.userId and Theme.Colors.menace or Theme.Colors.stroke
 			stroke.Thickness = self.selectedUserId == target.userId and 3 or Theme.Stroke
-		end
-		self:updateLabel(target)
+			end
+			self:updateLabel(target)
+			if self.selectedUserId == target.userId and not target.inRange then
+				self.selectedUserId = nil
+				self:setStatus(target.name .. " moved out of range. Pick a current neighbour.", "warn")
+			end
 	end
 	for userId, row in self.rows do
 		if not seen[userId] then
@@ -417,9 +421,10 @@ function Targeting:refreshRows()
 				label:Destroy()
 				self.labels[userId] = nil
 			end
-			if self.selectedUserId == userId then
-				self.selectedUserId = nil
-			end
+				if self.selectedUserId == userId then
+					self.selectedUserId = nil
+					self:setStatus("That neighbour left. Pick an active child.", "warn")
+				end
 		end
 	end
 	if #list == 0 then
