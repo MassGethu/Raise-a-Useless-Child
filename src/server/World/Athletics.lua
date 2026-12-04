@@ -136,11 +136,19 @@ local function lettering(part: BasePart, face: Enum.NormalId, text: string, colo
 end
 
 local function markings(site: Model)
-	local trackPaint = paint(site, "TrackPaintCarrier", Vector3.new(50, 0.02, 64), Vector3.new(CX, 0.80, CZ), WHITE)
+	-- Cylinder decks remain solid. Their faceted edges must not define the visible lanes.
+	-- Fill and outlines share one capsule plan, below the pitch and above both decks.
+	local trackPaint = paint(site, "TrackPaintCarrier", Vector3.new(50, 0.02, 64), Vector3.new(CX, 0.75, CZ), WHITE)
 	trackPaint.Transparency = 1
 	local gui = surface(trackPaint, Enum.NormalId.Top, 50, 64)
+	-- An outside-only six-stud stroke leaves the entire infield and pitch uncovered.
+	local trackFill = frame(gui, "TrackFill", 0.5, 0.5, 38 / 50, 52 / 64, 19)
+	trackFill.UIStroke.Color = RED
+	trackFill.UIStroke.Thickness = 6 * 40
+	trackFill.UIStroke.BorderStrokePosition = Enum.BorderStrokePosition.Outer
 	for radius = 19, 25, 2 do
-		frame(gui, "LaneBoundary", 0.5, 0.5, radius * 2 / 50, (radius * 2 + 14) / 64, radius)
+		local boundary = frame(gui, "LaneBoundary", 0.5, 0.5, radius * 2 / 50, (radius * 2 + 14) / 64, radius)
+		boundary.ZIndex = 2
 	end
 	paint(site, "FinishLine", Vector3.new(6, 0.02, 0.24), Vector3.new(156, 0.83, 6), WHITE)
 	for lane = 1, 3 do
@@ -269,7 +277,8 @@ function Athletics.build(parent: Model): Model
 	site:SetAttribute("Venue", "PencilbrookAthletics")
 	site:SetAttribute("StaticScenery", true)
 	access(site)
-	capsule(site, "RunningTrack", 25, SURFACE + 0.08, RED)
+	-- Green backing prevents faceted cylinder edges from peeking inside the smooth ring.
+	capsule(site, "RunningTrack", 25, SURFACE + 0.08, GREEN)
 	capsule(site, "Infield", 19, SURFACE + 0.10, GREEN)
 	solid(site, "SoccerPitch", Vector3.new(28, 0.08, 38), Vector3.new(CX, SURFACE + 0.10, CZ), GREEN, Enum.Material.Grass)
 	markings(site)
