@@ -8,6 +8,25 @@ local RUST = Color3.fromRGB(193, 111, 75)
 local STEEL = Color3.fromRGB(71, 61, 57)
 local LEAF = Color3.fromRGB(91, 131, 85)
 
+local function canopyPanel(model: Model, floor: CFrame, apex: Vector3, left: Vector3, right: Vector3, color: Color3)
+	local edge = right - left
+	local normal = (apex - left):Cross(edge).Unit
+	local back = edge.Unit
+	local up = back:Cross(normal)
+	local height = (apex - left):Dot(up)
+	for _, corner in {left, right} do
+		local direction = if corner == left then 1 else -1
+		local panel = P.wedge(
+			model, "FabricPanel",
+			Vector3.new(0.065, height, math.abs((apex - corner):Dot(back))),
+			floor * CFrame.fromMatrix((apex + corner) / 2, normal * direction, up, back * direction),
+			color, Enum.Material.Fabric, nil, false
+		)
+		panel.CanTouch = false
+		panel.CanQuery = false
+	end
+end
+
 function Patio.build(cafe: Instance)
 	local model = P.model(cafe, "CafePatio")
 	local floor = CFrame.new(98.55, 0.74, 71.2)
@@ -35,10 +54,14 @@ function Patio.build(cafe: Instance)
 			part("ChairBase", Vector3.new(0.55, 1.55, 0.55), Vector3.new(seatX, 0.775, z), STEEL, Enum.Material.Metal, true)
 		end
 	end
-	part("UmbrellaPole", Vector3.new(0.13, 6.65, 0.13), Vector3.new(2.15, 3.325, 0.95), STEEL, Enum.Material.Metal, true)
-	for strip = -3, 3 do
-		local halfLength = math.sqrt(2.18 ^ 2 - (strip * 0.61) ^ 2)
-		part("UmbrellaStripe", Vector3.new(0.61, 0.13, halfLength * 2), Vector3.new(2.15 + strip * 0.61, 6.54 + (3 - math.abs(strip)) * 0.065, 0.48), if strip % 2 == 0 then RUST else CREAM, Enum.Material.Fabric)
+	part("UmbrellaPole", Vector3.new(0.13, 7.1, 0.13), Vector3.new(2.15, 3.55, 0.95), STEEL, Enum.Material.Metal, true)
+	local apex = Vector3.new(2.15, 7.1, 0.95)
+	for segment = 0, 7 do
+		local a = segment * math.pi / 4
+		local b = (segment + 1) * math.pi / 4
+		local left = Vector3.new(2.15 + 2.15 * math.cos(a), 6.35, 0.95 + 1.45 * math.sin(a))
+		local right = Vector3.new(2.15 + 2.15 * math.cos(b), 6.35, 0.95 + 1.45 * math.sin(b))
+		canopyPanel(model, floor, apex, left, right, if segment % 2 == 0 then RUST else CREAM)
 	end
 	return model
 end
