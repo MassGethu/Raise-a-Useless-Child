@@ -62,18 +62,7 @@ function Polish.apply(world: Model)
  P.cylinder(cafe,"RooftopCup",Vector3.new(5,4.4,5),CFrame.new(88,16,57),WHITE,Enum.Material.SmoothPlastic)
  P.cylinder(cafe,"Coffee",Vector3.new(4.4,.15,4.4),CFrame.new(88,18.25,57),Color3.fromRGB(74,45,30),Enum.Material.SmoothPlastic,nil,false)
  for i=0,7 do local a=i*math.pi/4;P.ball(cafe,"CupHandle",.65,CFrame.new(91,16+math.sin(a)*1.3,57+math.cos(a)*1.3),WHITE,Enum.Material.SmoothPlastic,nil,false) end
- local school=world.CompetitionArea.School
- pitched(school,71,14.7,-60,51,22,Color3.fromRGB(151,70,62))
- local clock=school.ClockTower.ClockFace :: BasePart
- clock.Size=Vector3.new(.45,5.6,5.6);clock.CFrame=CFrame.new(71,24,-54.7)*CFrame.Angles(0,math.pi/2,0)
- for _,o in clock:GetChildren() do if o:IsA("BasePart") then o:Destroy() end end
- P.part(school.ClockTower,"ClockMinute",Vector3.new(.18,2,.16),CFrame.new(71,24.8,-54.35),DARK,Enum.Material.SmoothPlastic,nil,false)
- P.part(school.ClockTower,"ClockHour",Vector3.new(1.5,.18,.16),CFrame.new(71.6,24,-54.35),DARK,Enum.Material.SmoothPlastic,nil,false)
- face(school.SchoolSign,"SCHOOL",WHITE)
- for _,x in {46,57,85,96} do for _,y in {4,10} do
-  P.part(school,"SchoolWindow",Vector3.new(4,3,.2),CFrame.new(x,y,-46.7),Color3.fromRGB(152,205,229),Enum.Material.Glass,.1,false)
-  P.part(school,"WhiteWindowBar",Vector3.new(.15,3,.25),CFrame.new(x,y,-46.5),WHITE,Enum.Material.SmoothPlastic,nil,false)
- end end
+ -- School.lua owns its facade, glazing, clock and signage.
  local arcade=world.CompetitionArea.Arcade
  for _,o in arcade:GetDescendants() do if o:IsA("BasePart") then o.CFrame+=Vector3.new(24,0,0) end end
  face(arcade.ArcadeSign,"ARCADE",Color3.fromRGB(105,237,255))
