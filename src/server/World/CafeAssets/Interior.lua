@@ -138,12 +138,37 @@ local function seat(parent: Instance, name: string, cf: CFrame, color: Color3, w
 	s.Material = Enum.Material.SmoothPlastic
 	s.Anchored = true
 	s.CanCollide = true
-	s.CanTouch = true
+	-- Touch seating can pull a passing R15 avatar out of the circulation aisle.
+	s.CanTouch = false
 	s.CanQuery = true
 	s.TopSurface = Enum.SurfaceType.Smooth
 	s.BottomSurface = Enum.SurfaceType.Smooth
 	s:SetAttribute("CafeSeat", true)
 	s.Parent = parent
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "SeatPromptAnchor"
+	anchor.Position = Vector3.new(0, 0.65, 0)
+	anchor.Parent = s
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "CafeSitPrompt"
+	prompt.ActionText = "Sit"
+	prompt.ObjectText = if name == "WindowSeat" then "Window seat" else "Booth seat"
+	prompt.MaxActivationDistance = 5
+	prompt.RequiresLineOfSight = true
+	prompt.HoldDuration = 0
+	prompt.Parent = anchor
+	prompt.Triggered:Connect(function(player: Player)
+		local character = player.Character
+		local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if not humanoid or not root or not root:IsA("BasePart") then return end
+		if humanoid.Health <= 0 or humanoid.Sit or s.Occupant then return end
+		if (root.Position - s.Position).Magnitude > 5.5 then return end
+		s:Sit(humanoid)
+	end)
+	s:GetPropertyChangedSignal("Occupant"):Connect(function()
+		prompt.Enabled = s.Occupant == nil
+	end)
 	return s
 end
 local function seating(parent: Model, floor: CFrame)
