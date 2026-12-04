@@ -97,7 +97,11 @@ local function copyCompetition(source: any): Competition
 	if type(source.eventId) == "string" then result.eventId = source.eventId end
 	if type(source.typeId) == "string" then result.typeId = source.typeId end
 	if finite(source.endsAt) then result.endsAt = source.endsAt end
-	if positiveInteger(source.winnerUserId) then result.winnerUserId = source.winnerUserId end
+	-- Mirror Transport's signed user ID contract: local Studio players use negative IDs.
+	local id = source.winnerUserId
+	if finite(id) and id ~= 0 and math.abs(id) < 2 ^ 53 and math.floor(id) == id then
+		result.winnerUserId = id
+	end
 	return result
 end
 
