@@ -45,8 +45,10 @@ local ACTION_BUY_ITEM = "BuyItem"
 local ACTION_BUY_CHARGE = "BuyCharge"
 local ACTION_BUY_DEFENCE = "BuyDefence"
 local ACTION_SABOTAGE = "Sabotage"
+local ACTION_UPGRADE_HOUSE = "UpgradeHouse"
 
 local VALID_ACTIONS: { [string]: boolean } = {
+	[ACTION_UPGRADE_HOUSE] = true,
 	[ACTION_SYNC] = true,
 	[ACTION_BUY_ITEM] = true,
 	[ACTION_BUY_CHARGE] = true,
@@ -88,6 +90,7 @@ local VALID_OUTCOMES: { [string]: boolean } = {
 }
 
 local ALLOWED_KEYS: { [string]: { [string]: boolean } } = {
+	[ACTION_UPGRADE_HOUSE] = { requestId = true, action = true, plotId = true },
 	[ACTION_SYNC] = {
 		requestId = true,
 		action = true,
@@ -227,6 +230,11 @@ local function validateRequest(payload: any, requestIdMaxLength: number): any
 			requestId = requestId,
 			action = action,
 		}
+	end
+
+	if action == ACTION_UPGRADE_HOUSE then
+		if not isPositiveInteger(payload.plotId) or payload.plotId > 6 then return nil end
+		return {requestId = requestId, action = action, plotId = payload.plotId}
 	end
 
 	local itemId = payload.itemId
@@ -746,6 +754,7 @@ local function zeroSnapshot(revision: number): any
 	return {
 		revision = revision,
 		ready = false,
+		houseLevel = 1,
 		cash = 0,
 		menace = 0,
 		ownedItems = {},
@@ -774,6 +783,8 @@ function Transport:_buildSnapshot(session: any): any
 	local snapshot: any = {
 		revision = revision,
 		ready = true,
+		houseLevel = if progress.houseLevel == 2 then 2 else 1,
+		houseUpgradeCostCash = self._deps.config.houseUpgradeCostCash,
 		cash = isNonNegativeNumber(public.cash) and public.cash or 0,
 		menace = isNonNegativeNumber(public.menace) and public.menace or 0,
 		ownedItems = copyBooleanMap(public.ownedItems),
@@ -866,6 +877,14 @@ function Transport:_route(session: any, request: any, target: any): (boolean, st
 	local services = self._services
 	local action = request.action
 	local callService: any = self._callService
+
+	if action == ACTION_UPGRADE_HOUSE then
+		if request.plotId ~= getPlotId(session) then return false, "INVALID_TARGET" end
+		local ok, code = callService(self, services.economy, "commitHouseUpgrade", session, self._deps.config.houseUpgradeCostCash, function()
+			return services.world.prepareHouseUpgrade(session, request.plotId)
+		end)
+		return ok, code
+	end
 
 	if action == ACTION_BUY_ITEM then
 		local ok, code = callService(self, services.economy, "buyItem", session, request.itemId)
@@ -996,6 +1015,11 @@ function Transport:_handleRequest(player: any, payload: any, requestId: string):
 			self:_reply(player, requestId, false, "INVALID_TARGET")
 			return
 		end
+	end
+
+	if request.action == ACTION_UPGRADE_HOUSE and request.plotId ~= getPlotId(session) then
+		self:_reply(player, requestId, false, "INVALID_TARGET")
+		return
 	end
 
 	if self:_isDuplicate(state, request.requestId) then

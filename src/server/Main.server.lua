@@ -31,7 +31,7 @@ local REQUIRED_SERVICES = {
 		key = "world",
 		module = "WorldService",
 		source = "B work/world",
-		calls = { "init", "claim", "release", "placePlayer" },
+		calls = { "init", "claim", "release", "placePlayer", "restoreHouse", "prepareHouseUpgrade" },
 	},
 	{
 		key = "economy",
@@ -39,7 +39,7 @@ local REQUIRED_SERVICES = {
 		source = "A work/economy",
 		calls = {
 			"init", "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
-			"spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage",
+			"spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage", "commitHouseUpgrade",
 		},
 	},
 	{

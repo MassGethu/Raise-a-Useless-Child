@@ -328,6 +328,13 @@ local function runJoin(record)
 		activeItemId = progress.activeItemId
 	end
 
+	local houseLevel = if progressOk and type(progress) == "table" and progress.houseLevel == 2 then 2 else 1
+	local restored, restoreOk = callService(deps.world, "restoreHouse", session, houseLevel)
+	if not restored or restoreOk ~= true then
+		failJoin(record, "Your house could not be restored. Please rejoin.")
+		return
+	end
+
 	local spawned, spawnOk = callService(deps.npc, "spawn", session, plot, baseStats)
 	if not spawned or spawnOk ~= true then
 		failJoin(record, "Your child could not be spawned. Please rejoin.")

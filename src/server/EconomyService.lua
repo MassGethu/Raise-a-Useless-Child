@@ -30,6 +30,7 @@ type Record = {
 	renewAt: number,
 	closeCode: string?,
 	closing: boolean,
+	houseUpgradeInFlight: boolean?,
 }
 
 -- Server-lifetime grant ledger per user. IDs stay until they expire, so a
@@ -169,7 +170,7 @@ local function getRecord(session: any, requireReady: boolean): (Record?, string?
 	if record == nil or record.session ~= session then
 		return nil, "NOT_READY"
 	end
-	if record.closing or record.writeBlocked then
+	if record.houseUpgradeInFlight or record.closing or record.writeBlocked then
 		return nil, "NOT_READY"
 	end
 	if requireReady and session.ready ~= true then
@@ -599,9 +600,58 @@ function Service.getProgress(session: any): any
 		}
 	end
 	return {
+		houseLevel = record.profile.houseLevel,
 		activeItemId = record.profile.activeItemId,
 		baseStats = copyMap(record.profile.baseStats),
 	}
+end
+
+-- Invoke trusted staging methods without allowing an accidental yield to split
+-- an in-memory wallet/geometry transaction. Suspended callbacks are cancelled.
+local function synchronous(fn: (...any) -> ...any, ...: any): (boolean, any, any)
+	local thread = coroutine.create(fn)
+	local ok, value, code = coroutine.resume(thread, ...)
+	if coroutine.status(thread) ~= "dead" then
+		coroutine.close(thread)
+		return false, nil, "UNAVAILABLE"
+	end
+	return ok, value, code
+end
+
+-- Integration-only seam; price and factory are NEVER client payload fields.
+function Service.commitHouseUpgrade(session: any, price: number, prepare: () -> (any?, string)): (boolean, string)
+	local record, code = getRecord(session, true)
+	if not record then return false, code or "NOT_READY" end
+	if record.profile.houseLevel ~= 1 then return false, "ALREADY_OWNED" end
+	if type(price) ~= "number" or price ~= price or price <= 0 or price >= 2^53 or math.floor(price) ~= price or type(prepare) ~= "function" then return false, "UNAVAILABLE" end
+	if record.profile.cash < price then return false, "INSUFFICIENT_FUNDS" end
+	record.houseUpgradeInFlight = true
+	local called, tx, prepareCode = synchronous(prepare)
+	local function abort(reason: string): (boolean, string)
+		if type(tx) == "table" and type(tx.rollback) == "function" then
+			local rolled = synchronous(tx.rollback)
+			if not rolled then warn("[Economy] house rollback failed"); reason = "UNAVAILABLE" end
+		end
+		record.houseUpgradeInFlight = nil
+		return false, reason
+	end
+	if not called or type(tx) ~= "table" or type(tx.apply) ~= "function" or type(tx.rollback) ~= "function" or type(tx.finalize) ~= "function" then
+		return abort(if called and prepareCode == "INVALID_TARGET" then "INVALID_TARGET" elseif called and prepareCode == "NOT_READY" then "NOT_READY" else "UNAVAILABLE")
+	end
+	local applied, ok, applyCode = synchronous(tx.apply)
+	if not applied or ok ~= true then return abort(if applyCode == "NOT_READY" then "NOT_READY" else "UNAVAILABLE") end
+	if sessions[session.userId] ~= record or record.session ~= session or not session.active or not session.ready or record.closing or record.writeBlocked then return abort("NOT_READY") end
+	local oldCash, oldLevel = record.profile.cash, record.profile.houseLevel
+	record.profile.cash = oldCash - price
+	record.profile.houseLevel = 2
+	local finalized, result = synchronous(tx.finalize)
+	if not finalized or result ~= true then
+		record.profile.cash, record.profile.houseLevel = oldCash, oldLevel
+		return abort("UNAVAILABLE")
+	end
+	record.houseUpgradeInFlight = nil
+	markDirty(record)
+	return true, "OK"
 end
 
 function Service.buyItem(session: any, itemId: string): (boolean, string)

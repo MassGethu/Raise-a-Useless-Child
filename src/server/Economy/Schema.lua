@@ -12,6 +12,7 @@ Schema.STAT_KEYS = { "intelligence", "gaming", "fitness", "happiness", "chaos" }
 export type Profile = {
 	schemaVersion: number,
 	cash: number,
+	houseLevel: number,
 	menace: number,
 	ownedItems: { [string]: boolean },
 	sabotageCharges: { [string]: number },
@@ -118,6 +119,7 @@ function Schema.newProfile(config: any, view: Catalog.View): Profile
 	return {
 		schemaVersion = Schema.VERSION,
 		cash = clamp(config.starterCash, 0, config.maxCash),
+		houseLevel = 1,
 		menace = clamp(config.starterMenace, 0, config.maxMenace),
 		ownedItems = {},
 		sabotageCharges = {},
@@ -144,6 +146,7 @@ function Schema.sanitize(raw: any, config: any, view: Catalog.View): (Profile?, 
 	return {
 		schemaVersion = Schema.VERSION,
 		cash = integer(raw.cash, 0, 0, config.maxCash),
+		houseLevel = if raw.houseLevel == 2 then 2 else 1,
 		menace = integer(raw.menace, 0, 0, config.maxMenace),
 		ownedItems = items,
 		sabotageCharges = charges,
@@ -156,6 +159,7 @@ function Schema.copy(profile: Profile): Profile
 	return {
 		schemaVersion = Schema.VERSION,
 		cash = profile.cash,
+		houseLevel = if profile.houseLevel == 2 then 2 else 1,
 		menace = profile.menace,
 		ownedItems = copyMap(profile.ownedItems),
 		sabotageCharges = copyMap(profile.sabotageCharges),
