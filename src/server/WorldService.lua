@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local Builder = require(script.Parent.World.Builder)
+local HouseGeometry = require(script.Parent.World.HouseGeometry)
 
 local WorldService = {}
 
@@ -26,6 +27,8 @@ type Plot = {
 local plotsById: { [number]: Plot } = {}
 local ownersByPlotId: { [number]: Session } = {}
 local initialized = false
+local houses: { [number]: any } = {}
+local pending: { [number]: any } = {}
 
 local function setPlotSign(plot: Plot, status: string)
 	local sign = plot.model:FindFirstChild("PlotSign")
@@ -86,6 +89,7 @@ function WorldService.init(_deps: any)
 	end
 
 	plotsById = discovered
+	for id = 1, PLOT_COUNT do houses[id] = HouseGeometry.new(plotsById[id]) end
 	ownersByPlotId = {}
 	for id = 1, PLOT_COUNT do
 		plotsById[id].model:SetAttribute("OwnerUserId", nil)
@@ -127,11 +131,56 @@ function WorldService.release(session: Session)
 	-- must not release a plot already reclaimed by a newer join session.
 	for id = 1, PLOT_COUNT do
 			if ownersByPlotId[id] == session then
+				if pending[id] then pending[id].rollback(); pending[id] = nil end
+				if houses[id].level ~= 1 then
+					local tx = houses[id].prepare(1, function() return ownersByPlotId[id] == session end)
+					assert(tx and tx.apply(), "Could not reset released house")
+					tx.finalize()
+				end
 				ownersByPlotId[id] = nil
 				plotsById[id].model:SetAttribute("OwnerUserId", nil)
 				setPlotSign(plotsById[id], "AVAILABLE")
 			end
 	end
+end
+
+-- Server-only additive transaction API. Integration owns wallet orchestration.
+function WorldService.prepareHouseUpgrade(session: Session, plotId: number): (any?, string)
+	if not initialized or not isActivePlayerSession(session) or not session.ready then return nil, "NOT_READY" end
+	local plot = findOwnedPlot(session)
+	if not plot or plot.id ~= plotId or plot.model:GetAttribute("OwnerUserId") ~= session.userId then return nil, "INVALID_TARGET" end
+	local tx, code = houses[plot.id].prepare(2, function()
+		return isActivePlayerSession(session) and session.ready and findOwnedPlot(session) == plot
+			and plot.model:GetAttribute("OwnerUserId") == session.userId
+	end)
+	if not tx then return nil, code end
+	pending[plot.id] = tx
+	local finalize, rollback = tx.finalize, tx.rollback
+	tx.finalize = function()
+		local result = finalize()
+		if pending[plot.id] == tx then pending[plot.id] = nil end
+		return result
+	end
+	tx.rollback = function()
+		rollback()
+		if pending[plot.id] == tx then pending[plot.id] = nil end
+	end
+	return tx, "OK"
+end
+
+-- Restore before readiness/NPC spawn; no purchasing and no currency mutation.
+function WorldService.restoreHouse(session: Session, level: number): (boolean, string)
+	if not initialized or not isActivePlayerSession(session) then return false, "NOT_READY" end
+	local plot = findOwnedPlot(session)
+	if not plot then return false, "INVALID_TARGET" end
+	if level ~= 1 and level ~= 2 then return false, "INVALID_REQUEST" end
+	if houses[plot.id].level == level then return true, "OK" end
+	local tx, code = houses[plot.id].prepare(level, function() return isActivePlayerSession(session) and findOwnedPlot(session) == plot end)
+	if not tx then return false, code end
+	local ok, applyCode = tx.apply()
+	if not ok then tx.rollback(); return false, applyCode end
+	tx.finalize()
+	return true, "OK"
 end
 
 function WorldService.placePlayer(session: Session, character: Model): boolean

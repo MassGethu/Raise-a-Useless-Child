@@ -292,16 +292,19 @@ end
 
 function HouseDetail.build(plot: Model, frame: CFrame, id: number, colour: Color3, variantNumber: number)
 	local variant = VARIANTS[variantNumber] or VARIANTS[1]
-	addCollisionShell(plot, frame, colour)
-	addSiding(plot, frame, colour)
-	addWindows(plot, frame, variantNumber)
-	addRoof(plot, frame, colour, variant)
-	addDoorAndPorch(plot, frame, colour, variant)
+	local house = P.model(plot, "HouseGeometry")
+	house:SetAttribute("HouseLevel", 1)
+	house.WorldPivot = frame
+	addCollisionShell(house, frame, colour)
+	addSiding(house, frame, colour)
+	addWindows(house, frame, variantNumber)
+	addRoof(house, frame, colour, variant)
+	addDoorAndPorch(house, frame, colour, variant)
 	addFrontYard(plot, frame, id)
 
-	local foundation = localPart(plot, "HouseFoundation", Vector3.new(21.2, 0.45, 15.4), frame * CFrame.new(0, 0.32, 7), FOUNDATION, Enum.Material.Concrete, nil, true)
+	local foundation = localPart(house, "HouseFoundation", Vector3.new(21.2, 0.45, 15.4), frame * CFrame.new(0, 0.32, 7), FOUNDATION, Enum.Material.Concrete, nil, true)
 	foundation.CanQuery = true
-	localPart(plot, "FoundationTrim", Vector3.new(21.5, 0.28, 0.35), frame * CFrame.new(0, 0.62, -0.2), TRIM, Enum.Material.SmoothPlastic, nil, false)
+	localPart(house, "FoundationTrim", Vector3.new(21.5, 0.28, 0.35), frame * CFrame.new(0, 0.62, -0.2), TRIM, Enum.Material.SmoothPlastic, nil, false)
 end
 
 return HouseDetail
