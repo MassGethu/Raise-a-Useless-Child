@@ -42,13 +42,14 @@ local function access(site: Model)
 	local route = P.model(site, "SchoolApproach")
 	-- Retain the existing school/park approach. Cross the two existing roads visibly.
 	walk(route, "SchoolLandingLink", 63, -48.5, 8, 7)
-	walk(route, "SchoolCrossing", 63, -38, 8, 18)
+	walk(route, "ForecourtEastWalk", 70.5, -47.4, 23, 2.4)
+	walk(route, "SchoolCrossing", 78, -38, 8, 18)
 	walk(route, "SouthSchoolSidewalk", 80, -25, 42, 6)
-	walk(route, "CrossingSidewalkJoin", 63, -28.5, 8, 1.2)
+	walk(route, "CrossingSidewalkJoin", 78, -28.5, 8, 1.2)
 	walk(route, "EastStreetCrossing", 92, -25, 18, 6)
 	walk(route, "GateApproach", 104, -25, 12, 6)
 	-- Asphalt crossing surfaces preserve the road identity; stripes are non-colliding.
-	for _, crossing in { { 63, -38, 8, 18 }, { 92, -25, 18, 6 } } do
+	for _, crossing in { { 78, -38, 8, 18 }, { 92, -25, 18, 6 } } do
 		local x, z, w, d = crossing[1], crossing[2], crossing[3], crossing[4]
 		solid(route, "CrossingSurface", Vector3.new(w, 0.05, d), Vector3.new(x, 0.665, z), Color3.fromRGB(67, 75, 88), Enum.Material.Asphalt)
 		if d > w then
