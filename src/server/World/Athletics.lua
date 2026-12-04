@@ -44,6 +44,7 @@ local function access(site: Model)
 	walk(route, "SchoolLandingLink", 63, -48.5, 8, 7)
 	walk(route, "SchoolCrossing", 63, -38, 8, 18)
 	walk(route, "SouthSchoolSidewalk", 80, -25, 42, 6)
+	walk(route, "CrossingSidewalkJoin", 63, -28.5, 8, 1.2)
 	walk(route, "EastStreetCrossing", 92, -25, 18, 6)
 	walk(route, "GateApproach", 104, -25, 12, 6)
 	-- Asphalt crossing surfaces preserve the road identity; stripes are non-colliding.
@@ -75,6 +76,13 @@ end
 
 -- SurfaceGui paint uses smooth native UI outlines instead of segmented part rings.
 local function surface(part: BasePart, face: Enum.NormalId, width: number, height: number): SurfaceGui
+	-- Top-face U runs along local Z. Rotate its carrier, not the finished site.
+	-- Swapping X/Z before rotating preserves the exact world footprint.
+	if face == Enum.NormalId.Top and not part:GetAttribute("PlanUVFixed") then
+		part.Size = Vector3.new(part.Size.Z, part.Size.Y, part.Size.X)
+		part.CFrame *= CFrame.Angles(0, math.pi / 2, 0)
+		part:SetAttribute("PlanUVFixed", true)
+	end
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "AthleticsPaint"
 	gui.Face = face
@@ -104,7 +112,7 @@ local function frame(gui: Instance, name: string, x: number, y: number, w: numbe
 	if not fill then
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = WHITE
-		stroke.Thickness = 4
+		stroke.Thickness = 8
 		stroke.Parent = f
 	end
 	return f
