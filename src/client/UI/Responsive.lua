@@ -100,7 +100,12 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
   elseif o:IsA("TextLabel") and o.Text=="TRICK" then box(o,12,trickY,tw-24,18);text(o,11)
   elseif o:IsA("TextLabel") and string.find(o.Text,"Pick a neighbour",1,true) then o.Visible=not shortLandscape;box(o,12,50,tw-24,32);text(o,13) end
  end
- local chipGrid=targeting.itemScroll:FindFirstChildOfClass("UIGridLayout");chipGrid.CellSize=UDim2.fromOffset(math.floor((tw-40)/2),60)
+ local chipGrid=targeting.itemScroll:FindFirstChildOfClass("UIGridLayout")
+ if shortLandscape then
+  chipGrid.CellSize=UDim2.fromOffset(math.floor((tw-56)/3),60)
+ else
+  chipGrid.CellSize=UDim2.fromOffset(math.floor((tw-40)/2),60)
+ end
  for _,chip in targeting.chips do chip.name.Size=UDim2.new(1,-16,0,22);text(chip.name,12);chip.count.Size=UDim2.new(1,-16,0,18);text(chip.count,12) end
  for _,row in targeting.rows do row.button.Size=UDim2.new(1,-8,0,64);row.name.Size=UDim2.new(1,-100,0,24);text(row.name,14);row.detail.Size=UDim2.new(1,-100,0,20);text(row.detail,12);row.state.Position=UDim2.new(1,-90,0,0);row.state.Size=UDim2.fromOffset(80,64);text(row.state,11) end
  -- Notices are independent overlays, not shrunken desktop ribbons.
