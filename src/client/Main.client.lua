@@ -30,6 +30,7 @@ local Targeting = require(UI.Targeting)
 local Controls = require(UI.Controls)
 local Audio = require(UI.Audio)
 local Responsive = require(UI.Responsive)
+local HouseUpgrade = require(UI.HouseUpgrade)
 
 local screen = Instance.new("ScreenGui")
 screen.Name = "RaiseAUselessChildUI"
@@ -95,6 +96,7 @@ end)
 hud = Hud.new(canvas, store)
 notices = Notices.new(canvas, net, player.UserId, audio)
 controls = Controls.new(canvas, shop, targeting)
+local houseUpgrade = HouseUpgrade.new(screen, store, net, function(message, tone) notices:toast(message, tone) end)
 resize()
 screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 shop.root:GetPropertyChangedSignal("Visible"):Connect(resize)
@@ -107,7 +109,13 @@ canvas.DescendantAdded:Connect(function()
 end)
 
 local promptConnection = ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeredPlayer)
-	if triggeredPlayer ~= player or not prompt:IsA("ProximityPrompt") or prompt.Name ~= "TownPrompt" then
+	if triggeredPlayer == player and prompt:IsA("ProximityPrompt") and prompt.Name == "HouseUpgradePrompt" then
+shop:close()
+targeting:close()
+houseUpgrade.openPrompt(prompt)
+return
+end
+if triggeredPlayer ~= player or not prompt:IsA("ProximityPrompt") or prompt.Name ~= "TownPrompt" then
 		return
 	end
 	local destination = prompt:GetAttribute("TownDestination")

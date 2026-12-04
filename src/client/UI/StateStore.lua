@@ -18,6 +18,8 @@ export type State = {
 	ready: boolean,
 	plotId: number?,
 	cash: number,
+	houseLevel: number,
+	houseUpgradeCostCash: number?,
 	menace: number,
 	ownedItems: { [string]: boolean },
 	sabotageCharges: { [string]: number },
@@ -133,6 +135,8 @@ local function validSnapshot(snapshot: any): boolean
 	if not validateMap(snapshot.sabotageCharges, nonNegativeInteger) then
 		return false
 	end
+	if snapshot.houseLevel ~= nil and snapshot.houseLevel ~= 1 and snapshot.houseLevel ~= 2 then return false end
+	if snapshot.houseUpgradeCostCash ~= nil and (not positiveInteger(snapshot.houseUpgradeCostCash) or snapshot.houseUpgradeCostCash >= 2^53) then return false end
 	if snapshot.activityId ~= nil and type(snapshot.activityId) ~= "string" then return false end
 	if snapshot.activeItemId ~= nil and type(snapshot.activeItemId) ~= "string" then return false end
 	if snapshot.protection ~= nil then
@@ -153,6 +157,8 @@ local function normalize(snapshot: any): State
 		ready = ready,
 		plotId = ready and snapshot.plotId or nil,
 		cash = ready and snapshot.cash or 0,
+		houseLevel = if ready and snapshot.houseLevel == 2 then 2 else 1,
+		houseUpgradeCostCash = if ready then snapshot.houseUpgradeCostCash else nil,
 		menace = ready and snapshot.menace or 0,
 		ownedItems = ready and cleanOwned(snapshot.ownedItems) or {},
 		sabotageCharges = ready and cleanCharges(snapshot.sabotageCharges) or {},
@@ -170,6 +176,8 @@ local function copyState(state: State): State
 		ready = state.ready,
 		plotId = state.plotId,
 		cash = state.cash,
+		houseLevel = state.houseLevel,
+		houseUpgradeCostCash = state.houseUpgradeCostCash,
 		menace = state.menace,
 		ownedItems = cleanOwned(state.ownedItems),
 		sabotageCharges = cleanCharges(state.sabotageCharges),

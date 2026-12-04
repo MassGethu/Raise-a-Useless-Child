@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local Builder = require(script.Parent.World.Builder)
 local HouseGeometry = require(script.Parent.World.HouseGeometry)
+local P = require(script.Parent.World.Primitives)
 
 local WorldService = {}
 
@@ -94,6 +95,40 @@ function WorldService.init(_deps: any)
 	for id = 1, PLOT_COUNT do
 		plotsById[id].model:SetAttribute("OwnerUserId", nil)
 		setPlotSign(plotsById[id], "AVAILABLE")
+	end
+	local price = _deps and _deps.config and _deps.config.houseUpgradeCostCash
+	assert(type(price) == "number" and price > 0 and price < 2^53 and price == math.floor(price), "Invalid house upgrade price")
+	for id = 1, PLOT_COUNT do
+		local plot = plotsById[id]
+		local frame = houses[id].current:GetPivot()
+		-- Recover unchanged local frame from Lot rather than a model auto-pivot.
+		local lot = plot.model:FindFirstChild("Lot") :: BasePart
+		frame = CFrame.new(lot.Position.X, 0, lot.Position.Z) * CFrame.Angles(0, if id <= 4 then math.pi else 0, 0)
+		local station = plot.model:FindFirstChild("HouseUpgradeStation")
+		if not station then
+			station = P.part(plot.model, "HouseUpgradeStation", Vector3.new(7, 2.7, .4), frame * CFrame.new(-11, 3, -5), Color3.fromRGB(52, 83, 90), Enum.Material.SmoothPlastic, nil, false)
+			P.label(station, "LEVEL 2 HOUSE\n" .. tostring(price) .. " Cash", Color3.fromRGB(249, 246, 232), 220, 60)
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "HouseUpgradePrompt"
+			prompt.ObjectText = "Level 2 house • " .. tostring(price) .. " Cash"
+			prompt.ActionText = "Review upgrade"
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 10
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = station
+		end
+		local prompt = station:FindFirstChild("HouseUpgradePrompt") :: ProximityPrompt
+		prompt:SetAttribute("PlotId", id)
+		prompt:SetAttribute("HouseUpgradeCostCash", price)
+		local function update()
+			prompt.Enabled = plot.model:GetAttribute("OwnerUserId") ~= nil and plot.model:GetAttribute("HouseLevel") ~= 2
+			local gui = station:FindFirstChild("WorldLabel")
+			local label = gui and gui:FindFirstChild("Label")
+			if label and label:IsA("TextLabel") then label.Text = if plot.model:GetAttribute("HouseLevel") == 2 then "LEVEL 2 HOUSE\nOWNED" else "LEVEL 2 HOUSE\n" .. tostring(price) .. " Cash" end
+		end
+		plot.model:GetAttributeChangedSignal("HouseLevel"):Connect(update)
+		plot.model:GetAttributeChangedSignal("OwnerUserId"):Connect(update)
+		update()
 	end
 	initialized = true
 end

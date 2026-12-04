@@ -33,7 +33,7 @@ function Net:nextRequestId(): string
 end
 
 local function pendingKey(action: string, fields: { [string]: any }): string
-	return string.format("%s|%s|%s", action, tostring(fields.itemId), tostring(fields.targetUserId))
+	return string.format("%s|%s|%s|%s", action, tostring(fields.itemId), tostring(fields.targetUserId), tostring(fields.plotId))
 end
 
 function Net:isPending(action: string, fields: { [string]: any }?): boolean

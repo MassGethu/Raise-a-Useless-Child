@@ -44,6 +44,9 @@ local ROLLING_CAP_WINDOW = 120 -- FROZEN, seconds
 -- Economy (flat root keys, read by Economy/Config.resolve)
 -- ---------------------------------------------------------------------------
 
+-- Provisional Level 2 price; coordination issue #11. No live config publish.
+Config.houseUpgradeCostCash = 500
+
 Config.starterCash = STARTER_CASH
 Config.starterMenace = STARTER_MENACE
 Config.baseIncomeCash = BASE_INCOME_CASH
