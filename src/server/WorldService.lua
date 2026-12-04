@@ -113,6 +113,8 @@ function WorldService.init(_deps: any)
 			prompt.ObjectText = "Level 2 house • " .. tostring(price) .. " Cash"
 			prompt.ActionText = "Review upgrade"
 			prompt.HoldDuration = 0
+			-- E already toggles Shop in UI.Controls; keep house review independent.
+			prompt.KeyboardKeyCode = Enum.KeyCode.R
 			prompt.MaxActivationDistance = 10
 			prompt.RequiresLineOfSight = false
 			prompt.Parent = station
