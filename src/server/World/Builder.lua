@@ -9,6 +9,11 @@ local Polish = require(script.Parent.Polish)
 local Toys = require(script.Parent.Toys)
 local Pranks = require(script.Parent.Pranks)
 local Cafe = require(script.Parent.Cafe)
+local FootballShed = require(script.Parent.StreetAssets.FootballShed)
+local SchoolPickup = require(script.Parent.StreetAssets.SchoolPickup)
+local ParkPicnic = require(script.Parent.StreetAssets.ParkPicnic)
+local CafePatio = require(script.Parent.StreetAssets.CafePatio)
+local BusStop = require(script.Parent.StreetAssets.BusStop)
 
 local Builder = {}
 local ROOT_NAME = "Neighbourhood"
@@ -70,6 +75,31 @@ local function validateExistingNeighbourhood(neighbourhood: Instance)
 	end
 end
 
+local function addStreetAssets(neighbourhood: Instance)
+	local track = neighbourhood:FindFirstChild("SportsTrack")
+	if track and track:GetAttribute("Venue") == "PencilbrookAthletics" and not track:FindFirstChild("FootballEquipmentShed") then
+		FootballShed.build(track)
+	end
+	local area = neighbourhood:FindFirstChild("CompetitionArea")
+	local school = if area then area:FindFirstChild("School") else nil
+	if school and school:FindFirstChild("Forecourt") and not school:FindFirstChild("SchoolPickupShelter") then
+		SchoolPickup.build(school)
+	end
+	local park = neighbourhood:FindFirstChild("Park")
+	local pavilion = if park then park:FindFirstChild("TimberPavilion") else nil
+	if pavilion and pavilion:IsA("Model") and pavilion:FindFirstChild("PatioFloor") then
+		ParkPicnic.finish(pavilion)
+	end
+	local shop = neighbourhood:FindFirstChild("Shop")
+	local cafe = if shop then shop:FindFirstChild("Cafe") else nil
+	if cafe and cafe:GetAttribute("SocialSpace") and not cafe:FindFirstChild("CafePatio") then
+		CafePatio.build(cafe)
+	end
+	if not neighbourhood:FindFirstChild("NeighborhoodBusStop") then
+		BusStop.build(neighbourhood)
+	end
+end
+
 function Builder.build(): Instance
 	local existing = Workspace:FindFirstChild(ROOT_NAME)
 	if existing then
@@ -101,8 +131,9 @@ function Builder.build(): Instance
 	Civic.buildBackdrop(neighbourhood)
 	Polish.apply(neighbourhood)
 	Toys.rebuild(neighbourhood.Shop.Toys)
-Pranks.rebuild(neighbourhood.Shop.Pranks)
+	Pranks.rebuild(neighbourhood.Shop.Pranks)
 	Cafe.rebuild(neighbourhood.Shop.Cafe)
+	addStreetAssets(neighbourhood)
 
 	neighbourhood.Parent = Workspace
 	return neighbourhood
