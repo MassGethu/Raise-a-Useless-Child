@@ -181,10 +181,14 @@ local function makePlot(plotsFolder: Folder, id: number, centre: Vector3)
 	)
 	addBillboard(sign, string.format("HOME %02d", id), Color3.fromRGB(255, 255, 255))
 
-	makeMarker(plot, "PlayerSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(-4, 3, -8))
-	makeMarker(plot, "ChildSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(4, 3, -8))
-	makeMarker(plot, "Bounds", Vector3.new(28, 12, 16), frame * CFrame.new(0, 6, -8))
-end
+		makeMarker(plot, "PlayerSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(-4, 3, -8))
+		makeMarker(plot, "ChildSpawn", Vector3.new(2, 1, 2), frame * CFrame.new(4, 3, -8))
+		-- NPC movement clamps world X/Z rather than applying the marker's rotation.
+		-- Keep this child yard axis-aligned and inside the rotated lot so the
+		-- controller cannot select positions outside the owning plot.
+		local childYard = frame * CFrame.new(0, 6, -8)
+		makeMarker(plot, "Bounds", Vector3.new(16, 12, 12), CFrame.new(childYard.Position))
+	end
 
 local function makeShop(parent: Model)
 	local shop = Instance.new("Model")
