@@ -246,7 +246,7 @@ local function furniture(site: Model)
 	ball.CanTouch = false
 	paint(props, "BallPatch", Vector3.new(0.42, 0.42, 0.08), Vector3.new(118.3, 1.45, 12.56), NAVY)
 	solid(props, "WaterCooler", Vector3.new(1.2, 1.5, 1.2), Vector3.new(116.5, 2.7, 11.3), Color3.fromRGB(221, 118, 63))
-	local board = solid(site, "Scoreboard", Vector3.new(12, 5, 0.4), Vector3.new(156.5, 8.5, -20), NAVY)
+	local board = solid(site, "Scoreboard", Vector3.new(12, 5, 0.4), Vector3.new(161.5, 8.5, -23.5), NAVY)
 	board.CFrame *= CFrame.Angles(0, -math.pi / 4, 0)
 	lettering(board, Enum.NormalId.Back, "PENCILBROOK\nHOME  00     00  GUEST\nATHLETICS", WHITE, 12, 5)
 	for _, dx in { -4, 4 } do
