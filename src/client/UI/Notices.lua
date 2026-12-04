@@ -93,6 +93,24 @@ function Notices.new(parent: Instance, net: any, userId: number): any
 	return self
 end
 
+function Notices:setPortrait(portrait: boolean)
+	if portrait then
+		self.feed.Position = UDim2.new(1, -14, 0, 112)
+		self.feed.Size = UDim2.fromOffset(420, 0)
+		self.alertFrame.Size = UDim2.fromOffset(980, 116)
+		self.alertText.Size = UDim2.fromOffset(932, 116)
+		self.toastFrame.Size = UDim2.fromOffset(980, 72)
+		self.toastText.Size = UDim2.fromOffset(948, 72)
+	else
+		self.feed.Position = UDim2.new(1, -24, 0, 96)
+		self.feed.Size = UDim2.fromOffset(360, 0)
+		self.alertFrame.Size = UDim2.fromOffset(640, 96)
+		self.alertText.Size = UDim2.fromOffset(592, 96)
+		self.toastFrame.Size = UDim2.fromOffset(620, 58)
+		self.toastText.Size = UDim2.fromOffset(588, 58)
+	end
+end
+
 function Notices:setCatalog(catalog: any)
 	self.catalog = catalog
 end

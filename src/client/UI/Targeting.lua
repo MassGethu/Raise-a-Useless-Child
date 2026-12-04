@@ -153,6 +153,22 @@ function Targeting.new(parent: Instance, store: any, net: any, onResult: (string
 	return self
 end
 
+function Targeting:setPortrait(portrait: boolean)
+	if portrait then
+		self.panel.Size = UDim2.fromOffset(620, 660)
+		self.panel.Position = UDim2.new(1, -18, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(580, 228)
+		self.itemScroll.Size = UDim2.fromOffset(580, 136)
+		self.confirm.Size = UDim2.fromOffset(580, 72)
+	else
+		self.panel.Size = UDim2.fromOffset(480, 600)
+		self.panel.Position = UDim2.new(1, -24, 0.5, 0)
+		self.targetScroll.Size = UDim2.fromOffset(440, 228)
+		self.itemScroll.Size = UDim2.fromOffset(440, 136)
+		self.confirm.Size = UDim2.fromOffset(440, 72)
+	end
+end
+
 function Targeting:setCatalog(catalog: any)
 	self.catalog = catalog
 	self:buildChips()
