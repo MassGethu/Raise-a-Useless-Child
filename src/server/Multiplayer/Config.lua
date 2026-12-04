@@ -1,15 +1,25 @@
 --!nonstrict
 -- Integration owns the values consumed here and supplies them as
 -- config.multiplayer. This module validates the shape without duplicating balance defaults.
--- Required globals: attackRangeStuds, attackerCooldownSeconds, victimCooldownSeconds,
--- starterProtectionSeconds, maxDisruptionSeconds, pairRewardWindowSeconds, pairRewardLimit,
--- disruptiveMenaceReward, competitionIntervalSeconds, competitionAnnouncementSeconds,
--- and outcomeWeights = { disruption, minor_benefit, major_benefit }.
--- sabotage[id] =
--- { effectId, disruptionSeconds, benefits = { minor = { benefitId, statKey, delta },
--- major = { benefitId, statKey, delta } } }; defences[id] = { durationSeconds };
--- competitions[id] = { statKey, cashReward, menaceReward }.
--- Optional testOverrides = { forceOutcome } is accepted only in Studio.
+-- Integrated defaults (all values are server-authoritative):
+-- attackRangeStuds=12, attackerCooldownSeconds=15, victimCooldownSeconds=20,
+-- starterProtectionSeconds=30, maxDisruptionSeconds=8,
+-- pairRewardWindowSeconds=120, pairRewardLimit=2, disruptiveMenaceReward=5,
+-- competitionIntervalSeconds=60, competitionAnnouncementSeconds=10,
+-- outcomeWeights={disruption=70, minor_benefit=25, major_benefit=5}.
+-- sabotage entries are suspicious_candy(8s), gaming_console(6s), drum_kit(5s),
+-- fake_homework(7s), and toy_monkey(4s); each has effectId equal to its ID,
+-- minor benefit {benefitId=ID, statKey="gaming", delta=2}, and major benefit
+-- {benefitId=ID, statKey="gaming", delta=6}.
+-- defences are door_lock(45s), guard_dog(60s), and shield(25s).
+-- competitions are maths_exam(statKey="intelligence", cashReward=50,
+-- menaceReward=10) and gaming_tournament(statKey="gaming", cashReward=50,
+-- menaceReward=10).
+-- Shape: sabotage[id] = { effectId, disruptionSeconds, benefits = { minor =
+-- { benefitId, statKey, delta }, major = { benefitId, statKey, delta } } };
+-- defences[id] = { durationSeconds }; competitions[id] = { statKey,
+-- cashReward, menaceReward }. Optional Studio-only testOverrides =
+-- { forceOutcome = "disruption" | "minor_benefit" | "major_benefit" }.
 
 local OutcomeResolver = require(script.Parent.OutcomeResolver)
 
