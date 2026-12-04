@@ -2,6 +2,7 @@
 
 local P = require(script.Parent.Primitives)
 local School = require(script.Parent.School)
+local Athletics = require(script.Parent.Athletics)
 
 local Civic = {}
 local BRICK = Color3.fromRGB(177, 83, 72)
@@ -74,18 +75,7 @@ local function buildArcade(parent: Model): Model
 end
 
 function Civic.buildTrack(parent: Model): Model
-	local track = P.model(parent, "SportsTrack")
-	track:SetAttribute("Landmark", "EastTrack")
-	P.part(track, "TrackBase", Vector3.new(62, 0.3, 50), CFrame.new(120, 0.45, 6), Color3.fromRGB(199, 72, 77), Enum.Material.SmoothPlastic)
-	P.part(track, "TrackInner", Vector3.new(44, 0.38, 32), CFrame.new(120, 0.65, 6), Color3.fromRGB(107, 184, 110), Enum.Material.Grass)
-	for offset = -15, 15, 5 do
-		P.part(track, "LaneMark", Vector3.new(0.22, 0.12, 31), CFrame.new(120 + offset, 0.86, 6), WHITE, Enum.Material.SmoothPlastic, nil, false)
-	end
-	P.part(track, "FinishLine", Vector3.new(14, 0.14, 3), CFrame.new(120, 0.92, -18), WHITE, Enum.Material.SmoothPlastic, nil, false)
-	P.part(track, "Bleachers", Vector3.new(23, 4, 7), CFrame.new(151, 2.4, 6), Color3.fromRGB(68, 94, 137), Enum.Material.Metal)
-	P.part(track, "TrackSign", Vector3.new(16, 3, 0.5), CFrame.new(120, 8, 32), Color3.fromRGB(223, 83, 91), Enum.Material.SmoothPlastic)
-	P.label(track:FindFirstChild("TrackSign") :: BasePart, "SPORTS DAY", WHITE, 160, 42)
-	return track
+	return Athletics.build(parent)
 end
 
 function Civic.buildShop(parent: Model): Model
