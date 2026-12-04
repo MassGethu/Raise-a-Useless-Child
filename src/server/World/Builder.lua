@@ -8,6 +8,7 @@ local Civic = require(script.Parent.Civic)
 local Polish = require(script.Parent.Polish)
 local Toys = require(script.Parent.Toys)
 local Pranks = require(script.Parent.Pranks)
+local Cafe = require(script.Parent.Cafe)
 
 local Builder = {}
 local ROOT_NAME = "Neighbourhood"
@@ -101,6 +102,7 @@ function Builder.build(): Instance
 	Polish.apply(neighbourhood)
 	Toys.rebuild(neighbourhood.Shop.Toys)
 Pranks.rebuild(neighbourhood.Shop.Pranks)
+	Cafe.rebuild(neighbourhood.Shop.Cafe)
 
 	neighbourhood.Parent = Workspace
 	return neighbourhood
