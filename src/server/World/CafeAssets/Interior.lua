@@ -165,7 +165,8 @@ local function seating(parent: Model, floor: CFrame)
 	local booths = P.model(parent, "BoothSeating")
 	for i, z in {4, -7} do
 		local booth = P.model(booths, "Booth" .. i)
-		local cf = floor * CFrame.new(-10, 0, z)
+		-- Leave over 4.6 studs between seat edges and the rear counter.
+		local cf = floor * CFrame.new(-11, 0, z)
 		box(booth, "BoothTable", Vector3.new(4.9, 0.25, 2.5), cf * CFrame.new(0, 2.85, 0), COFFEE, true)
 		box(booth, "TablePedestal", Vector3.new(1.1, 2.7, 1.1), cf * CFrame.new(0, 1.35, 0), SAGE, true)
 		for _, side in {-1, 1} do
