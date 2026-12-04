@@ -1,6 +1,7 @@
 --!strict
 -- Native Café scenery and seats only. No purchases, buffs, currency, or shared UI.
 local P = require(script.Parent.Primitives)
+local Interior = require(script.Parent.CafeAssets.Interior)
 local Cafe = {}
 local FLOOR = CFrame.new(88, 0.74, 89.5) * CFrame.Angles(0, math.pi, 0)
 local CREAM = Color3.fromRGB(255, 240, 207)
@@ -71,7 +72,7 @@ local function shell(stage: Model)
 	text(sign, "CAFÉ")
 	local tagline = box(stage, "Tagline", Vector3.new(24, 0.7, 0.1), Vector3.new(0, 9.6, 16.1), TERRACOTTA)
 	text(tagline, "COFFEE • PASTRIES • GOOD COMPANY")
-	local welcome = box(stage, "WelcomeSign", Vector3.new(2.5, 1, 0.1), Vector3.new(-2, 5.7, 15.9), SAGE)
+	local welcome = box(stage, "WelcomeSign", Vector3.new(2.5, 1, 0.1), Vector3.new(-4.5, 5.7, 15.9), SAGE)
 	text(welcome, "COME IN")
 	local apron = P.part(stage, "CafeApproach", Vector3.new(12, 0.3, 5.5), CFrame.new(88, 0.59, 71.75), CREAM, Enum.Material.Concrete, nil, true)
 	apron.CanTouch = false
@@ -82,6 +83,7 @@ function Cafe.rebuild(store: Model)
 	local stage = Instance.new("Model")
 	stage.Name = "CafeBuildStage"
 	shell(stage)
+	Interior.build(stage, FLOOR)
 	-- Retain the original cup, coffee, and handle shapes from Polish.
 	for _, item in store:GetChildren() do
 		if item:IsA("BasePart") and (item.Name == "RooftopCup" or item.Name == "Coffee" or item.Name == "CupHandle") then
