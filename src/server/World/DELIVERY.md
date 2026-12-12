@@ -1,3 +1,30 @@
+# Eight-player town • world schema 3
+
+Use a fresh source build. WorldService claims Plot01 through Plot08. The four north and four south lots have the same 38 × 34 dimensions. North faces +Z, south faces −Z. ChildSpawn is on the lot surface at Y=.5, before NPCService adds its root offset. House swaps preserve both signed posts, markers and ownership.
+
+Measured from Builder's continuous MapGround part, the source footprint changed from 340 × 270 (91,800 square studs) to 700 × 580 (406,000 square studs), 4.42 times the original area. Both are centered at (0, −25) in X/Z. This is the ground envelope including buildings, scenery and water, not an estimate of unobstructed walking surface. Decorative hills overhang this envelope.
+
+| Destination | Approximate X, Z in studs |
+|---|---|
+| Home rows | X −186, −143, −100, −57 at Z −72 or 48 |
+| School practice | 72, −49.5 |
+| Arcade practice | 132, −65 |
+| High Street entrances | X 22, 55, 88, 121 near Z 74 |
+| Shelter aprons at school and West Park | 24, −49.5 and −53.5, 24 |
+| Equipment room | 163, 25.5 |
+| Lake overlook via boardwalk | −25, −205 |
+| Maze east gate and west flag | −230, −10 to −320, −15 |
+| Sky Steps | 225, 0 to 306, −90 |
+| Sunday Market | 0, 187 |
+| Campfire seats | 238, 148 |
+| Orchard | −155, 112 |
+
+The paved loop joins the four districts. Maze and jump course are free play, camp and island have explicit sit prompts, and the market reuses the three existing purchase panels. School and arcade have dedicated practice prompts. The world generates these features with original native parts, seeded layouts and Roblox materials. No donor asset, runtime loader or new texture is needed. Integration tracks Studio results separately.
+
+---
+
+## Historical six-player delivery below
+
 # Person B world delivery
 
 Baseline: `gameplay-baseline-v1`, `febc507bc137f400d1ead53356e081c9b96d94cc`. Branch: `codex/next-round-b`. Exact delivered tip and artifact hashes are in the external handoff bundle. Merge the owned paths into A's integration candidate; do not replace A's gameplay with a separate mock server.

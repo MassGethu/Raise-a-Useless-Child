@@ -4,7 +4,7 @@ Baseline: `7aa930701cbda8a0bdb84ff9ba09124cc870e0f1`. Branch: `codex/house-level
 
 ## Integration boundary
 
-Nothing calls this package from production. Requiring `HouseUpgrades` creates no instances, connections, timers, services or mutations. The explicit builder is:
+Production uses Level 2 through HouseGeometry. Level 3 remains a standalone preview. Requiring `HouseUpgrades` creates no instances, connections, timers, services or mutations. The explicit builder is:
 
 ```lua
 local H = require(game.ServerScriptService.GameServer.World.HouseUpgrades)
@@ -15,9 +15,7 @@ house:Destroy() -- all variant geometry is inside this one model
 
 `plotLocalFrame` uses exactly the existing house convention: lot-centre origin, ground Y=0, frontage toward local -Z. Supply the existing orientation, not an additional 180-degree turn. The model is constructed detached, destroyed on construction failure, and parented only on success. `Foundation` is its PrimaryPart; use `PivotTo` for subsequent relocation, or preferably pass the final frame initially.
 
-No `Builder`, `Houses`, `HouseDetail`, civic/park/polish, UI, gameplay, remotes, catalog or profile code is changed. The accepted six houses remain Level 1. `Preview` imports the accepted `HouseDetail` solely when explicitly requested. It is not required by the variant entry point.
-
-**Proposed future Integration hook, not implemented:** after an authoritative upgrade decision, Integration can explicitly instantiate a selected variant in the owned plot using its unchanged frame. Replacement must separately identify decorative Level 1 geometry without deleting the Lot, PlayerSpawn, ChildSpawn, Bounds, PlotSign, attributes, or ownership. Do not blindly destroy the plot model. This work does not provide purchase, replacement or progression logic.
+The preview reads the same eight lot centres as Builder. Gameplay starts at Level 1 and can restore or purchase Level 2. Level 3 remains under review because the 36.7-stud roof span leaves just 0.15 stud to the shade-tree centres at X=−18.5 relative to lot centres. The nominal lot fit does not establish tree clearance. The upgrade transaction, profile, UI and price support two levels.
 
 ## Layout and geometry
 
@@ -37,7 +35,7 @@ Both houses have one accessible ground floor, so no stair traversal is assumed. 
 
 Lot is 38 × 34, local X ±19 and Z ±17. Level 3 has only .65 stud minimum lateral roof margin. Do not enlarge roofs, append fences, or assume extra side-yard navigation. Existing plot centres and 0/pi yaw frames are not changed. Each returned variant fits independently; integration must not stack it on top of the starter shell.
 
-The entire frozen child movement rectangle X=-8..8, Z=-13..-3 remains clear, including decorative geometry. Porch canopy frontmost Z=-2.825 leaves .175 stud to that rectangle; it is overhead and noncolliding. Existing PlayerSpawn=(-4,3.8,-8), ChildSpawn=(4,3,-8), and Bounds size=(16,12,10), centred at local (0,6,-8), are never created or moved by the variant builder. The child's current wander bounds are OUTSIDE the house; nothing here makes the existing child enter the study.
+The entire frozen child movement rectangle X=-8..8, Z=-13..-3 remains clear, including decorative geometry. Porch canopy frontmost Z=-2.825 leaves .175 stud to that rectangle; it is overhead and noncolliding. Existing PlayerSpawn=(-4,3.8,-8), ChildSpawn=(4,.5,-8), and Bounds size=(16,12,10), centred at local (0,6,-8), are never created or moved by the variant builder. The child's current wander bounds are OUTSIDE the house; nothing here makes the existing child enter the study.
 
 Every room is minimally furnished to read its purpose. Beds/pillows, sofa/rug, kitchen sink/cabinets, desks, chairs, open books, pencil, bookcases and restrained lamps are native primitives. Windows are real shell apertures with collidable glass, not opaque decals. Roof ends use paired triangular WedgeParts and overlapping slope/ridge pieces. Their orientation follows the accepted starter-house construction pattern. No imported or paid assets are used.
 
@@ -60,7 +58,7 @@ P.build(workspace, CFrame.new(0,0,220))
 P.buildOrientations(workspace, CFrame.new(0,0,500))
 ```
 
-`build` shows accepted Level 1, Level 2 and Level 3 side by side, all with matching blue siding. `buildOrientations` reproduces all six frozen centres/yaws for each upgrade level in separate translated groups. Preview marker names are prefixed `Preview`; the fixture never mutates `Workspace.Neighbourhood.Plots`.
+`build` shows accepted Level 1, Level 2 and Level 3 side by side, all with matching blue siding. `buildOrientations` reproduces all eight current centres/yaws for each upgrade level in separate translated groups. Preview marker names are prefixed `Preview`; the fixture never mutates `Workspace.Neighbourhood.Plots`.
 
 For a roof-off plan, temporarily set each descendant BasePart beneath a variant's `Roof` model(s) to Transparency=1; restore afterward or rebuild the fixture. The canopy can also be hidden for a completely unobstructed plan. These edits belong in the scratch session only. Delete the two `*_PREVIEW_ONLY` models to clean up. Do not publish a preview fixture.
 

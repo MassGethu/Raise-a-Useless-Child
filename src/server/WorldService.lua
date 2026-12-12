@@ -7,7 +7,7 @@ local P = require(script.Parent.World.Primitives)
 
 local WorldService = {}
 
-local PLOT_COUNT = 6
+local PLOT_COUNT = 8
 
 type Session = {
 	player: Player,
@@ -106,7 +106,7 @@ function WorldService.init(_deps: any)
 		frame = CFrame.new(lot.Position.X, 0, lot.Position.Z) * CFrame.Angles(0, if id <= 4 then math.pi else 0, 0)
 		local station = plot.model:FindFirstChild("HouseUpgradeStation")
 		if not station then
-			station = P.part(plot.model, "HouseUpgradeStation", Vector3.new(7, 2.7, .4), frame * CFrame.new(-11, 3, -5), Color3.fromRGB(52, 83, 90), Enum.Material.SmoothPlastic, nil, false)
+			station = P.yardSign(plot.model, "HouseUpgradeStation", frame * CFrame.new(-11.5, 3, -5), Color3.fromRGB(52, 83, 90))
 			P.label(station, "LEVEL 2 HOUSE\n" .. tostring(price) .. " Cash", Color3.fromRGB(249, 246, 232), 220, 60)
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "HouseUpgradePrompt"

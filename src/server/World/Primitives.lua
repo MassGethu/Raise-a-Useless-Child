@@ -108,18 +108,20 @@ function Primitives.marker(parent: Instance, name: string, size: Vector3, frame:
 end
 
 function Primitives.label(adornee: BasePart, text: string, colour: Color3, width: number?, height: number?): TextLabel
-	local gui = Instance.new("BillboardGui")
+	local gui = Instance.new("SurfaceGui")
 	gui.Name = "WorldLabel"
 	gui.Adornee = adornee
-	gui.Size = UDim2.fromOffset(width or 220, height or 54)
-	gui.StudsOffset = Vector3.new(0, 2.2, 0)
-	gui.MaxDistance = 180
-	gui.AlwaysOnTop = true
+	gui.CanvasSize = Vector2.new(width or 220, height or 54)
+	gui.Face = Enum.NormalId.Front
+	gui.LightInfluence = .15
+	gui.MaxDistance = if adornee.Name == "HouseUpgradeStation" then 22 else 76
+	gui.AlwaysOnTop = false
 	gui.Parent = adornee
 
 	local label = Instance.new("TextLabel")
 	label.Name = "Label"
-	label.Size = UDim2.fromScale(1, 1)
+	label.Position = UDim2.fromScale(.04, .06)
+	label.Size = UDim2.fromScale(.92, .88)
 	label.BackgroundTransparency = 1
 	label.Text = text
 	label.TextColor3 = colour
@@ -152,6 +154,15 @@ function Primitives.prompt(parent: Instance, destination: string, objectText: st
 	end
 	prompt.Parent = host
 	return prompt
+end
+
+function Primitives.yardSign(parent: Model, name: string, frame: CFrame, paint: Color3): Part
+	local wood = Color3.fromRGB(247,234,212)
+	for _,side in {-1,1} do
+		Primitives.part(parent,"SignPost",Vector3.new(.35,4,.35),frame*CFrame.new(side*2.65,-.55,.24),wood,Enum.Material.Wood,nil,false)
+	end
+	Primitives.part(parent,"SignTrim",Vector3.new(7.35,.24,.58),frame*CFrame.new(0,1.4,0),wood,Enum.Material.Wood,nil,false)
+	return Primitives.part(parent,name,Vector3.new(7,2.7,.4),frame,paint,Enum.Material.SmoothPlastic,nil,false)
 end
 
 function Primitives.tree(parent: Instance, position: Vector3, scale: number, leafColour: Color3)

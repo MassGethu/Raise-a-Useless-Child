@@ -85,7 +85,7 @@ local function localPart(
 end
 
 local function addCollisionShell(plot: Model, frame: CFrame, colour: Color3)
-	-- The shell is the only house geometry that participates in avatar collision.
+	-- Keep the entry and center aisle clear of furniture collision.
 	-- It stays identical for every paint/porch variant so all gameplay spaces match.
 	localPart(plot, "CollisionBackWall", Vector3.new(20, 10, 0.8), frame * CFrame.new(0, 5.5, 14), colour, Enum.Material.Wood, nil, true)
 	localPart(plot, "CollisionLeftWall", Vector3.new(0.8, 10, 14), frame * CFrame.new(-9.6, 5.5, 7), colour, Enum.Material.Wood, nil, true)
@@ -227,11 +227,12 @@ local function addDoorAndPorch(plot: Model, frame: CFrame, colour: Color3, varia
 	localPart(plot, "DoorHeader", Vector3.new(4.56, 0.36, 0.34), frame * CFrame.new(0, 6.75, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "DoorTrimLeft", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(-2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
 	localPart(plot, "DoorTrimRight", Vector3.new(0.32, 6.45, 0.34), frame * CFrame.new(2.12, 3.45, -0.57), TRIM, Enum.Material.SmoothPlastic, nil, false)
-	localPart(plot, "FrontDoor", Vector3.new(3.75, 6.2, 0.12), frame * CFrame.new(0, 3.35, -0.65), variant.doorColour, Enum.Material.WoodPlanks, nil, false)
+	local door = frame * CFrame.new(-1.9, 0, .46) * CFrame.Angles(0, -math.pi/2, 0) * CFrame.new(1.875, 0, 0)
+	localPart(plot, "FrontDoor", Vector3.new(3.75, 6.2, 0.12), door * CFrame.new(0, 3.66, 0), variant.doorColour, Enum.Material.WoodPlanks, nil, false)
 	for y = 1.4, 5.2, 1.25 do
-		localPart(plot, "DoorPlank", Vector3.new(3.4, 0.09, 0.05), frame * CFrame.new(0, y, -0.73), shade(variant.doorColour, -0.08), Enum.Material.Wood, nil, false)
+		localPart(plot, "DoorPlank", Vector3.new(3.4, 0.09, 0.05), door * CFrame.new(0, y, -.08), shade(variant.doorColour, -0.08), Enum.Material.Wood, nil, false)
 	end
-	localPart(plot, "DoorKnob", Vector3.new(0.22, 0.22, 0.22), frame * CFrame.new(1.15, 3.35, -0.82), Color3.fromRGB(216, 177, 89), Enum.Material.Metal, nil, false)
+	localPart(plot, "DoorKnob", Vector3.new(0.22, 0.22, 0.22), door * CFrame.new(1.15, 3.35, -.17), Color3.fromRGB(216, 177, 89), Enum.Material.Metal, nil, false)
 
 	local porchZ = -1.75
 	local frontEdge = porchZ - variant.porchDepth * 0.5
@@ -290,6 +291,38 @@ local function addFrontYard(plot: Model, frame: CFrame, id: number)
 	end
 end
 
+local function addStarterRoom(house: Model, frame: CFrame, colour: Color3)
+	local room = P.model(house, "StarterRoom")
+	local wood = Color3.fromRGB(154, 104, 77)
+	local function furnishing(name: string, size: Vector3, at: Vector3, paint: Color3, material: Enum.Material, solid: boolean?)
+		localPart(room, name, size, frame*CFrame.new(at), paint, material, nil, solid == true)
+	end
+	local v = Vector3.new
+	furnishing("Floor", v(18.4,.1,13.2), v(0,.57,7), PATH, Enum.Material.WoodPlanks)
+	furnishing("Rug", v(6,.07,8), v(0,.66,7.5), GLASS, Enum.Material.Fabric)
+	for _,z in {4,11} do
+		furnishing("Stripe", v(6,.04,.2), v(0,.705,z), TRIM, Enum.Material.Fabric)
+	end
+	furnishing("Bed", v(4.6,1.2,7.8), v(-6.6,1.2,9), wood, Enum.Material.Wood, true)
+	furnishing("Headboard", v(4.6,3.5,.4), v(-6.6,2.35,13), wood, Enum.Material.Wood)
+	furnishing("Mattress", v(4.5,.5,7.6), v(-6.6,2.05,9), TRIM, Enum.Material.Fabric, true)
+	furnishing("Quilt", v(4.6,.25,5.4), v(-6.6,2.43,7.88), shade(colour,-.15), Enum.Material.Fabric)
+	furnishing("Pillow", v(3,.45,1.45), v(-6.6,2.53,11.7), TRIM, Enum.Material.Fabric)
+	furnishing("Desk", v(5.6,.35,3), v(5.9,3.5,11.9), wood, Enum.Material.Wood, true)
+	for _,x in {3.55,8.25} do
+		furnishing("DeskLeg", v(.4,2.8,2.7), v(x,1.97,11.9), TRIM, Enum.Material.Wood)
+	end
+	for i,paint in {GLASS,FLOWER_CORAL,FLOWER_YELLOW} do
+		furnishing("Book", v(1.9,.28,1.5), v(7.3,3.54+i*.28,12), paint, Enum.Material.Fabric)
+	end
+	furnishing("Stool", v(2,1.6,2), v(5.9,1.4,8.9), wood, Enum.Material.Wood, true)
+	furnishing("Cushion", v(2.1,.32,2.1), v(5.9,2.36,8.9), GLASS, Enum.Material.Fabric)
+	furnishing("Pinboard", v(5.9,3.1,.25), v(5.9,6.2,13.41), wood, Enum.Material.Wood)
+	for i=1,3 do
+		furnishing("Note", v(1.3,1.7,.06), v(2.5+i*1.7,6+i%2*.4,13.25), if i==2 then FLOWER_YELLOW else TRIM, Enum.Material.SmoothPlastic)
+	end
+end
+
 function HouseDetail.build(plot: Model, frame: CFrame, id: number, colour: Color3, variantNumber: number)
 	local variant = VARIANTS[variantNumber] or VARIANTS[1]
 	local house = P.model(plot, "HouseGeometry")
@@ -300,6 +333,7 @@ function HouseDetail.build(plot: Model, frame: CFrame, id: number, colour: Color
 	addWindows(house, frame, variantNumber)
 	addRoof(house, frame, colour, variant)
 	addDoorAndPorch(house, frame, colour, variant)
+	addStarterRoom(house, frame, colour)
 	addFrontYard(plot, frame, id)
 
 	local foundation = localPart(house, "HouseFoundation", Vector3.new(21.2, 0.45, 15.4), frame * CFrame.new(0, 0.32, 7), FOUNDATION, Enum.Material.Concrete, nil, true)

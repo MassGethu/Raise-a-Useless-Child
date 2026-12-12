@@ -4,7 +4,7 @@ local A=require(script.Parent.Architecture)
 local H=require(script.Parent)
 local HouseDetail=require(script.Parent.Parent.HouseDetail)
 local Preview={}
-local CENTRES={Vector3.new(-130,0,-72),Vector3.new(-90,0,-72),Vector3.new(-50,0,-72),Vector3.new(-10,0,-72),Vector3.new(-112,0,48),Vector3.new(-70,0,48)}
+local CENTRES=require(script.Parent.Parent.Builder).plotCentres
 local function lot(parent: Instance, frame: CFrame)
 	A.part(parent,"PreviewLot",Vector3.new(38,1,34),frame*CFrame.new(0,0,0),Color3.fromRGB(104,181,108),true,Enum.Material.Grass)
 end
@@ -35,7 +35,7 @@ function Preview.buildOrientations(parent: Instance, placement: CFrame): Model
 			lot(fixture,frame)
 			H.build(fixture,frame,level)
 			-- Scratch-only copies record the frozen expressions, never live markers.
-			for name,offset in {PlayerSpawn=Vector3.new(-4,3.8,-8),ChildSpawn=Vector3.new(4,3,-8)} do
+			for name,offset in {PlayerSpawn=Vector3.new(-4,3.8,-8),ChildSpawn=Vector3.new(4,.5,-8)} do
 				local p=A.part(fixture,"Preview"..name,Vector3.new(2,1,2),frame*CFrame.new(offset),A.trim)
 				p.Transparency=1
 			end

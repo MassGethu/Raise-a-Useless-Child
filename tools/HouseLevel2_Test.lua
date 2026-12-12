@@ -79,11 +79,11 @@ return function(t)
  t.test('all client authority extras and malformed plot IDs rejected',function()
   local w=wallet(600);local tr,r,a=transport(w)
   for _,field in {'price','priceCash','cash','level','houseLevel','ownerUserId','model','itemId','targetUserId'} do local q={requestId=field,action='UpgradeHouse',plotId=1};q[field]=2;tr:handleRequest(w.s.player,q);eq(r[#r].code,'INVALID_REQUEST') end
-  for i,id in {0,7,1.5,'1',math.huge} do tr:handleRequest(w.s.player,{requestId='bad'..i,action='UpgradeHouse',plotId=id});eq(r[#r].code,'INVALID_REQUEST') end
+  for i,id in {0,9,1.5,'1',math.huge} do tr:handleRequest(w.s.player,{requestId='bad'..i,action='UpgradeHouse',plotId=id});eq(r[#r].code,'INVALID_REQUEST') end
   eq(a.prepared,0);eq(w.E.getPublic(w.s).cash,600);w.root:Destroy()
  end)
  local Houses=require(S.World.Houses);local Geometry=require(S.World.HouseGeometry)
- for id=1,6 do t.test('native plot'..id..' swap/rollback/reset preserves all nonhouse objects',function()
+ for id=1,8 do t.test('native plot'..id..' swap/rollback/reset preserves all nonhouse objects',function()
   local folder=Instance.new('Folder');local model=Houses.buildPlot(folder,id,Vector3.new(id*50,0,100));local g=Geometry.new({model=model,id=id});local old=g.current;local outside={}
   for _,o in model:GetChildren() do if o~=old then outside[o]=o:IsA('BasePart') and {o.CFrame,o.Size} or true end end
   local staged=g.prepare(2,function()return true end);eq(staged.apply(),true);eq(g.level,2);eq(#g.current:GetDescendants()>398,true)

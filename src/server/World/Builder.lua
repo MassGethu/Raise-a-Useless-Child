@@ -15,20 +15,25 @@ local ParkPicnic = require(script.Parent.StreetAssets.ParkPicnic)
 local CafePatio = require(script.Parent.StreetAssets.CafePatio)
 local BusStop = require(script.Parent.StreetAssets.BusStop)
 
+local Districts = require(script.Parent.Districts)
 local Builder = {}
 local ROOT_NAME = "Neighbourhood"
-local WORLD_SCHEMA = 2
-local PLOT_COUNT = 6
+local WORLD_SCHEMA = 3
+local PLOT_COUNT = 8
 
--- Four houses sit along the north-west street; two turn the south-west bend.
+-- Mirrored rows with a pedestrian green between them.
 local PLOT_CENTRES: { Vector3 } = {
-	Vector3.new(-130, 0, -72),
-	Vector3.new(-90, 0, -72),
-	Vector3.new(-50, 0, -72),
-	Vector3.new(-10, 0, -72),
-	Vector3.new(-112, 0, 48),
-	Vector3.new(-70, 0, 48),
+	Vector3.new(-186, 0, -72),
+	Vector3.new(-143, 0, -72),
+	Vector3.new(-100, 0, -72),
+	Vector3.new(-57, 0, -72),
+	Vector3.new(-186, 0, 48),
+	Vector3.new(-143, 0, 48),
+	Vector3.new(-100, 0, 48),
+	Vector3.new(-57, 0, 48),
 }
+
+Builder.plotCentres = table.freeze(PLOT_CENTRES)
 
 local function validateExistingNeighbourhood(neighbourhood: Instance)
 	if neighbourhood:GetAttribute("WorldSchema") ~= WORLD_SCHEMA then
@@ -58,7 +63,7 @@ local function validateExistingNeighbourhood(neighbourhood: Instance)
 		end
 	end
 	if #plotsFolder:GetChildren() ~= PLOT_COUNT then
-		error("Workspace.Neighbourhood.Plots must contain exactly Plot01 through Plot06")
+		error("Workspace.Neighbourhood.Plots must contain exactly Plot01 through Plot08")
 	end
 	local shop = neighbourhood:FindFirstChild("Shop")
 	local competition = neighbourhood:FindFirstChild("CompetitionArea")
@@ -112,8 +117,8 @@ function Builder.build(): Instance
 	neighbourhood:SetAttribute("WorldSchema", WORLD_SCHEMA)
 	neighbourhood:SetAttribute("WorldStyle", "PastelNeighbourhood")
 
-	P.part(neighbourhood, "MapGround", Vector3.new(340, 1, 270), CFrame.new(0, -0.55, -25), Color3.fromRGB(103, 171, 105), Enum.Material.Grass)
-	P.part(neighbourhood, "TownFoundation", Vector3.new(280, 0.25, 220), CFrame.new(0, 0.05, -25), Color3.fromRGB(112, 177, 105), Enum.Material.Grass, nil, false)
+	P.part(neighbourhood, "MapGround", Vector3.new(700, 1, 580), CFrame.new(0, -0.55, -25), Color3.fromRGB(103, 171, 105), Enum.Material.Grass)
+	P.part(neighbourhood, "TownFoundation", Vector3.new(422, 0.25, 240), CFrame.new(0, 0.05, -25), Color3.fromRGB(112, 177, 105), Enum.Material.Grass, nil, false)
 	P.part(neighbourhood, "CentralPlaza", Vector3.new(112, 0.2, 88), CFrame.new(31, 0.3, 0), Color3.fromRGB(196, 204, 204), Enum.Material.Concrete, nil, false)
 
 	local plotsFolder = Instance.new("Folder")
@@ -134,6 +139,7 @@ function Builder.build(): Instance
 	Pranks.rebuild(neighbourhood.Shop.Pranks)
 	Cafe.rebuild(neighbourhood.Shop.Cafe)
 	addStreetAssets(neighbourhood)
+	Districts.build(neighbourhood)
 
 	neighbourhood.Parent = Workspace
 	return neighbourhood

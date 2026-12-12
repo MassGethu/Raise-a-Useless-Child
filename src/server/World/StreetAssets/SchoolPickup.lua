@@ -21,14 +21,14 @@ function Pickup.build(parent: Instance)
 	for _, side in {-1, 1} do
 		for _, z in {-2.18, 1.9} do
 			part("BrickFoot", Vector3.new(0.6, 0.9, 0.6), Vector3.new(side * 4.85, 0.45, z), BRICK, Enum.Material.Brick, true)
-			part("RoofPost", Vector3.new(0.24, 5.6, 0.24), Vector3.new(side * 4.85, 3.6, z), IRON, Enum.Material.Metal, true)
+			part("RoofPost", Vector3.new(0.24, 7.6, 0.24), Vector3.new(side * 4.85, 4.6, z), IRON, Enum.Material.Metal, true)
 		end
 	end
-	part("Canopy", Vector3.new(11.1, 0.32, 5.6), Vector3.new(0, 6.4, -0.2), IRON, Enum.Material.Metal, true)
+	part("Canopy", Vector3.new(11.1, 0.32, 5.6), Vector3.new(0, 8.4, -0.2), IRON, Enum.Material.Metal, true)
 	for x = -4, 4, 2 do
-		part("StandingSeam", Vector3.new(0.065, 0.09, 5.35), Vector3.new(x, 6.58, -0.2), Color3.fromRGB(66, 79, 91), Enum.Material.Metal)
+		part("StandingSeam", Vector3.new(0.065, 0.09, 5.35), Vector3.new(x, 8.58, -0.2), Color3.fromRGB(66, 79, 91), Enum.Material.Metal)
 	end
-	local sign = part("PickupSign", Vector3.new(9.6, 0.85, 0.18), Vector3.new(0, 5.93, 2.53), IRON, Enum.Material.Metal)
+	local sign = part("PickupSign", Vector3.new(9.6, 0.85, 0.18), Vector3.new(0, 7.93, 2.53), IRON, Enum.Material.Metal)
 	D.sign(sign, "PENCILBROOK  /  SCHOOL PICKUP", CREAM)
 	part("WaitingBench", Vector3.new(6.25, 0.22, 1.2), Vector3.new(0, 1.65, -1.32), CREAM, Enum.Material.WoodPlanks, true)
 	for _, x in {-2.45, 2.45} do
