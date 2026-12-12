@@ -2,6 +2,7 @@
 -- Non-yielding, geometry-only staged swap. Never owns a profile or child.
 local Upgrades = require(script.Parent.HouseUpgrades)
 local Detail = require(script.Parent.HouseDetail)
+local Primitives = require(script.Parent.Primitives)
 local Geometry = {}
 
 function Geometry.new(plot: any): any
@@ -45,6 +46,7 @@ function Geometry.new(plot: any): any
 			return if level == 1 then starter:Clone() else Upgrades.build(staging, frame, 2, colour)
 		end)
 		if not built then staging:Destroy(); return nil, "UNAVAILABLE" end
+		Primitives.optimizeDetails(candidate)
 		candidate.Name = "HouseGeometry"
 		candidate.Parent = nil
 		staging:Destroy()

@@ -141,6 +141,7 @@ function Builder.build(): Instance
 	addStreetAssets(neighbourhood)
 	Districts.build(neighbourhood)
 
+	P.optimizeDetails(neighbourhood)
 	neighbourhood.Parent = Workspace
 	return neighbourhood
 end

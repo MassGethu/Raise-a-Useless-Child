@@ -172,4 +172,17 @@ function Primitives.tree(parent: Instance, position: Vector3, scale: number, lea
 	return tree
 end
 
+-- Run once before parenting a district or replacement house. Siding,
+-- mullions and small props share the shadow of their enclosing shell.
+function Primitives.optimizeDetails(model: Instance)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and not part.CanCollide and part.Anchored then
+			local size = part.Size
+			if math.min(size.X, size.Y, size.Z) < 0.4 then
+				part.CastShadow = false
+			end
+		end
+	end
+end
+
 return Primitives
