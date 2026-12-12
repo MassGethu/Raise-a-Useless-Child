@@ -41,6 +41,7 @@ local Transport = {}
 Transport.__index = Transport
 
 local ACTION_SYNC = "Sync"
+local ACTION_EQUIP_ITEM = "EquipItem"
 local ACTION_BUY_ITEM = "BuyItem"
 local ACTION_BUY_CHARGE = "BuyCharge"
 local ACTION_BUY_DEFENCE = "BuyDefence"
@@ -51,6 +52,7 @@ local VALID_ACTIONS: { [string]: boolean } = {
 	[ACTION_UPGRADE_HOUSE] = true,
 	[ACTION_SYNC] = true,
 	[ACTION_BUY_ITEM] = true,
+	[ACTION_EQUIP_ITEM] = true,
 	[ACTION_BUY_CHARGE] = true,
 	[ACTION_BUY_DEFENCE] = true,
 	[ACTION_SABOTAGE] = true,
@@ -87,6 +89,7 @@ local VALID_OUTCOMES: { [string]: boolean } = {
 	blocked = true,
 	announced = true,
 	resolved = true,
+	prepared = true,
 }
 
 local ALLOWED_KEYS: { [string]: { [string]: boolean } } = {
@@ -95,6 +98,7 @@ local ALLOWED_KEYS: { [string]: { [string]: boolean } } = {
 		requestId = true,
 		action = true,
 	},
+	[ACTION_EQUIP_ITEM] = { requestId = true, action = true, itemId = true },
 	[ACTION_BUY_ITEM] = {
 		requestId = true,
 		action = true,
@@ -233,7 +237,7 @@ local function validateRequest(payload: any, requestIdMaxLength: number): any
 	end
 
 	if action == ACTION_UPGRADE_HOUSE then
-		if not isPositiveInteger(payload.plotId) or payload.plotId > 6 then return nil end
+		if not isPositiveInteger(payload.plotId) or payload.plotId > 8 then return nil end
 		return {requestId = requestId, action = action, plotId = payload.plotId}
 	end
 
@@ -361,6 +365,12 @@ local function sanitizeNotice(notice: any): any
 		kind = kind,
 	}
 
+	if isBoundedString(notice.statKey, MAX_NAME_LENGTH) then
+		result.statKey = notice.statKey
+	end
+	for _, key in ipairs({"newBaseValue", "cashReward", "menaceReward", "disruptionSeconds", "scoreBonus", "winningScore"}) do
+		if isNonNegativeNumber(notice[key]) then result[key] = notice[key] end
+	end
 	if isUserId(notice.attackerUserId) then
 		result.attackerUserId = notice.attackerUserId
 	end
@@ -391,11 +401,11 @@ end
 
 local function getPlotId(session: any): number?
 	local plotId = session.plotId
-	if isPositiveInteger(plotId) and plotId <= 6 then
+	if isPositiveInteger(plotId) and plotId <= 8 then
 		return plotId
 	end
 	local plot = session.plot
-	if type(plot) == "table" and isPositiveInteger(plot.id) and plot.id <= 6 then
+	if type(plot) == "table" and isPositiveInteger(plot.id) and plot.id <= 8 then
 		return plot.id
 	end
 	return nil
@@ -801,6 +811,10 @@ function Transport:_buildSnapshot(session: any): any
 	end
 	if isBoundedString(progress.activeItemId, MAX_ITEM_ID_LENGTH) then
 		snapshot.activeItemId = progress.activeItemId
+		local tuning = self._deps.config
+		if tuning.itemIncomeFor then
+			snapshot.incomeBonus = if npcState and npcState.disruptedUntil then 0 else tuning.itemIncomeFor(progress.activeItemId)
+		end
 	end
 	local protection = self:_readProtection(session)
 	if protection ~= nil then
@@ -886,13 +900,14 @@ function Transport:_route(session: any, request: any, target: any): (boolean, st
 		return ok, code
 	end
 
-	if action == ACTION_BUY_ITEM then
-		local ok, code = callService(self, services.economy, "buyItem", session, request.itemId)
+	if action == ACTION_BUY_ITEM or action == ACTION_EQUIP_ITEM then
+		local method = if action == ACTION_EQUIP_ITEM then "equipItem" else "buyItem"
+		local ok, code = callService(self, services.economy, method, session, request.itemId)
 		if ok then
 			-- Integration equips after a successful purchase or restore.
 			if type(services.npc) == "table" and type(services.npc.equip) == "function" then
 				local equipped, message = pcall(services.npc.equip, session, request.itemId)
-				if not equipped then
+				if not equipped or message == false then
 					self._warn("Transport item equip failed: " .. tostring(message))
 				end
 			end

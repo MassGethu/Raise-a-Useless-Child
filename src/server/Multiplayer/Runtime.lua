@@ -48,6 +48,7 @@ local function newSessionState(session, now, serverNow, starterProtectionSeconds
 		starterProtectionUntil = now + starterProtectionSeconds,
 		starterProtectionEndsAt = serverNow + starterProtectionSeconds,
 		defence = nil,
+		practice = {},
 		requestIds = {},
 		requestOrder = {},
 	}
@@ -390,23 +391,23 @@ function Runtime:_notifyBlocked(attackerSession, targetSession, sabotageId, prot
 	end
 end
 
-function Runtime:_notifySabotageOutcome(attackerSession, targetSession, sabotageId, outcome)
-	self:_notify(attackerSession, {
-		kind = "Sabotage",
-		attackerUserId = attackerSession.userId,
-		targetUserId = targetSession.userId,
-		actorName = getDisplayName(targetSession),
-		itemId = sabotageId,
-		outcome = outcome,
-	})
-	self:_notify(targetSession, {
-		kind = "Sabotage",
-		attackerUserId = attackerSession.userId,
-		targetUserId = targetSession.userId,
-		actorName = getDisplayName(attackerSession),
-		itemId = sabotageId,
-		outcome = outcome,
-	})
+function Runtime:_notifySabotageOutcome(attackerSession, targetSession, plan, newBaseValue, duration)
+	local function send(recipient, other)
+		self:_notify(recipient, {
+			kind = "Sabotage",
+			attackerUserId = attackerSession.userId,
+			targetUserId = targetSession.userId,
+			actorName = getDisplayName(other),
+			itemId = plan.itemId,
+			outcome = plan.outcome,
+			statKey = plan.statKey,
+			newBaseValue = newBaseValue,
+			menaceReward = plan.menace,
+			disruptionSeconds = plan.outcome == "disruption" and duration or nil,
+		})
+	end
+	send(attackerSession, targetSession)
+	send(targetSession, attackerSession)
 end
 
 function Runtime:_validateCharge(session, sabotageId)
@@ -623,7 +624,7 @@ function Runtime:attempt(session, targetSession, sabotageId, requestId)
 			self:_publish(targetSession)
 		end
 
-		self:_notifySabotageOutcome(session, targetSession, sabotageId, outcome)
+		self:_notifySabotageOutcome(session, targetSession, plan, newBaseValue, action.disruptionSeconds)
 		return true, "OK"
 	end
 
@@ -714,9 +715,30 @@ function Runtime:getCompetition()
 	}
 end
 
+-- Called only after the server verifies the station and character distance.
+function Runtime:practice(session, typeId)
+	if not self:_isActiveReadySession(session) then return false, "NOT_READY" end
+	if not self._tuning.competitions[typeId] then return false, "INVALID_REQUEST" end
+	local now = self._clock()
+	local state = self:_ensureSessionState(session, now, self._serverTime())
+	local event = self._currentEvent
+	if event and typeId == event.typeId and event.phase == "announced" and now >= event.resolveAt then
+		return false, "COOLDOWN"
+	end
+	if state.practice[typeId] then return false, "DUPLICATE" end
+	local bonus = self._deps.config.competition.practiceBonus
+	state.practice[typeId] = bonus
+	self:_notify(session, {kind = "Competition", outcome = "prepared", itemId = typeId, scoreBonus = bonus})
+	return true, "OK"
+end
+
 function Runtime:_notifyCompetition(session, event, outcome, winnerUserId, winnerName)
+	local reward = winnerUserId and self._tuning.competitions[event.typeId]
 	self:_notify(session, {
 		kind = "Competition",
+		cashReward = reward and reward.cashReward,
+		menaceReward = reward and reward.menaceReward,
+		winningScore = event.winningScore,
 		eventId = event.eventId,
 		itemId = event.typeId,
 		outcome = outcome,
@@ -775,10 +797,15 @@ function Runtime:_resolveCompetition(event)
 		local winningScore = -math.huge
 		for _, session in ipairs(self:_readySessions()) do
 			if session.active == true and session.ready == true and self:_isActiveReadySession(session) then
-				local state = self._deps.npc.getState(session)
-				local stats = state and state.stats
+				local ok, state = pcall(self._deps.npc.getState, session)
+				local stats = ok and state and state.stats
 				local score = type(stats) == "table" and stats[event.statKey] or nil
 				if isFiniteNumber(score) and score >= 0 then
+					local entrant = self._sessions[session.id]
+					if entrant then
+						score += entrant.practice[event.typeId] or 0
+						entrant.practice[event.typeId] = nil
+					end
 					if winner == nil
 						or score > winningScore
 						or (score == winningScore and session.userId < winner.userId) then
@@ -789,6 +816,7 @@ function Runtime:_resolveCompetition(event)
 			end
 		end
 		event.winner = winner
+		event.winningScore = winner and winningScore or nil
 		event.winnerName = winner and getDisplayName(winner) or nil
 		event.winnerCaptured = true
 	end
@@ -798,19 +826,21 @@ function Runtime:_resolveCompetition(event)
 	if winner ~= nil then
 		local definition = self._tuning.competitions[event.typeId]
 		local grantId = string.format("competition:%s:%d", event.eventId, winner.userId)
-		local granted, grantCode = self._deps.economy.grant(
+		local called, granted, grantCode = pcall(self._deps.economy.grant,
 			winner,
 			grantId,
 			definition.cashReward,
 			definition.menaceReward
 		)
-		if not granted and grantCode ~= "DUPLICATE" then
+		if not called or (not granted and grantCode ~= "DUPLICATE") then
 			warnMessage("Competition reward failed for " .. event.eventId .. ": " .. tostring(grantCode))
-			-- Keep the event announced and retry on the next scan. No resolved
-			-- notice or state is published until the reward is committed.
-			return false
+			event.failures = (event.failures or 0) + 1
+			if event.failures < 3 and self:_isActiveReadySession(winner) then return false end
+			-- Do not advertise an unconfirmed payout or transfer it to a runner-up.
+			winner, winnerName, event.winningScore = nil, nil, nil
+		else
+			event.grantAttempted = true
 		end
-		event.grantAttempted = true
 	end
 
 	event.phase = "resolved"
@@ -838,7 +868,7 @@ end
 function Runtime:_advanceCompetition(now)
 	local current = self._currentEvent
 	if current ~= nil and current.phase == "announced" and now >= current.resolveAt then
-		self:_resolveCompetition(current)
+		if not self:_resolveCompetition(current) then return end
 	end
 	if current ~= nil and current.phase == "resolved" and current.resolvedUntil ~= nil and now >= current.resolvedUntil then
 		current.phase = "idle"

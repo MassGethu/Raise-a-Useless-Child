@@ -5,12 +5,11 @@
 -- attackRangeStuds=12, attackerCooldownSeconds=15, victimCooldownSeconds=20,
 -- starterProtectionSeconds=30, maxDisruptionSeconds=8,
 -- pairRewardWindowSeconds=120, pairRewardLimit=2, disruptiveMenaceReward=5,
--- competitionIntervalSeconds=60, competitionAnnouncementSeconds=10,
+-- production interval 180s, announcement 35s. Studio interval 60s, announcement 10s.
 -- outcomeWeights={disruption=70, minor_benefit=25, major_benefit=5}.
 -- sabotage entries are suspicious_candy(8s), gaming_console(6s), drum_kit(5s),
 -- fake_homework(7s), and toy_monkey(4s); each has effectId equal to its ID,
--- minor benefit {benefitId=ID, statKey="gaming", delta=2}, and major benefit
--- {benefitId=ID, statKey="gaming", delta=6}.
+-- minor/major benefits grant 2/6 points to the stat associated with the prank.
 -- defences are door_lock(45s), guard_dog(60s), and shield(25s).
 -- competitions are maths_exam(statKey="intelligence", cashReward=50,
 -- menaceReward=10) and gaming_tournament(statKey="gaming", cashReward=50,

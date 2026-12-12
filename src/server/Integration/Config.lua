@@ -44,8 +44,9 @@ local ROLLING_CAP_WINDOW = 120 -- FROZEN, seconds
 -- Economy (flat root keys, read by Economy/Config.resolve)
 -- ---------------------------------------------------------------------------
 
--- Provisional Level 2 price; coordination issue #11. No live config publish.
+-- After buying the textbook, 75 uninterrupted $6 payouts fund Level 2.
 Config.houseUpgradeCostCash = 500
+Config.equipCooldownSeconds = 2
 
 Config.starterCash = STARTER_CASH
 Config.starterMenace = STARTER_MENACE
@@ -79,20 +80,18 @@ Config.starterBaseStats = {
 	chaos = 10,
 }
 
--- Extra Cash per payout tick (every baseIncomeInterval) while an item is the
--- stored activeItemId. Proposed bonuses only: pinned Economy pays base income
--- per eligible tick and does not yet consume this map.
+-- Extra Cash per tick while equipped. A disruption pauses only this bonus.
 Config.itemIncome = {
-	textbook = 8,
-	art_kit = 10,
-	piggy_bank = 12,
-	toy_car = 14,
-	cooking_equipment = 16,
-	dumbbells = 18,
-	microphone = 20,
-	smartphone = 24,
-	telescope = 30,
-	computer = 40,
+	textbook = 1,
+	art_kit = 2,
+	piggy_bank = 3,
+	toy_car = 4,
+	cooking_equipment = 5,
+	dumbbells = 6,
+	microphone = 7,
+	smartphone = 8,
+	telescope = 9,
+	computer = 10,
 }
 
 -- ---------------------------------------------------------------------------
@@ -157,7 +156,13 @@ Config.sabotage = {
 		minor = { statKey = "gaming", delta = 2 },
 		major = { statKey = "gaming", delta = 6 },
 	},
-	benefitStatKeys = { "intelligence", "gaming", "fitness", "happiness" },
+	benefitStatKeys = {
+		suspicious_candy = "intelligence",
+		gaming_console = "gaming",
+		drum_kit = "happiness",
+		fake_homework = "intelligence",
+		toy_monkey = "fitness",
+	},
 
 	-- Provisional charge limits. Economy.maxCharges bounds the profile;
 	-- this proposed lower cap is not consumed by the pinned Economy service.
@@ -193,8 +198,9 @@ Config.defence = {
 Config.competition = {
 	-- Production cadence only. Short test cadence lives in Config.test and is
 	-- applied to Config.multiplayer after Config.test is defined.
-	productionIntervalSeconds = 600,
-	announceSeconds = 10,
+	productionIntervalSeconds = 180,
+	announceSeconds = 35,
+	practiceBonus = 3,
 	minimumEntrants = 1,
 	rotation = { "maths_exam", "gaming_tournament" },
 	types = {
@@ -234,12 +240,12 @@ local function projectMultiplayer(source: { [string]: any }): { [string]: any }
 			benefits = {
 				minor = {
 					benefitId = sabotageId,
-					statKey = source.sabotage.benefits.minor.statKey,
+					statKey = source.sabotage.benefitStatKeys[sabotageId] or source.sabotage.benefits.minor.statKey,
 					delta = source.sabotage.benefits.minor.delta,
 				},
 				major = {
 					benefitId = sabotageId,
-					statKey = source.sabotage.benefits.major.statKey,
+					statKey = source.sabotage.benefitStatKeys[sabotageId] or source.sabotage.benefits.major.statKey,
 					delta = source.sabotage.benefits.major.delta,
 				},
 			},

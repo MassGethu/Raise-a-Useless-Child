@@ -38,7 +38,7 @@ local REQUIRED_SERVICES = {
 		module = "EconomyService",
 		source = "A work/economy",
 		calls = {
-			"init", "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
+			"init", "load", "close", "getPublic", "getProgress", "buyItem", "equipItem", "buyCharge",
 			"spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage", "commitHouseUpgrade",
 		},
 	},
@@ -55,7 +55,7 @@ local REQUIRED_SERVICES = {
 		key = "multiplayer",
 		module = "MultiplayerService",
 		source = "B work/multiplayer",
-		calls = { "init", "start", "attempt", "activateDefence", "getProtection", "getCompetition", "onLeave" },
+		calls = { "init", "start", "practice", "attempt", "activateDefence", "getProtection", "getCompetition", "onLeave" },
 	},
 }
 
@@ -162,7 +162,23 @@ assertBootCall("MultiplayerService", "start", MultiplayerService.start)
 -- Listeners first, existing players second; Lifecycle deduplicates by player.
 Lifecycle.start()
 
+-- Only server-built, anchored practice stations can award preparation points.
+local competitionArea = workspace.Neighbourhood.CompetitionArea
+local practiceConnection = game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
+	if prompt.Name ~= "PracticePrompt" or not prompt.Enabled or not prompt:IsDescendantOf(competitionArea) then return end
+	local station = prompt.Parent
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not station or not station:IsA("BasePart") or not station.Anchored then return end
+	if not root or not humanoid or humanoid.Health <= 0 then return end
+	if (root.Position - station.Position).Magnitude <= prompt.MaxActivationDistance then
+		MultiplayerService.practice(Lifecycle.getSession(player), prompt:GetAttribute("CompetitionId"))
+	end
+end)
+
 game:BindToClose(function()
+	practiceConnection:Disconnect()
 	Lifecycle.shutdown()
 	transport:stop()
 end)

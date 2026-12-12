@@ -26,6 +26,10 @@ function MultiplayerService.getProtection(session)
 	return getRuntime():getProtection(session)
 end
 
+function MultiplayerService.practice(session, typeId)
+	return getRuntime():practice(session, typeId)
+end
+
 function MultiplayerService.getCompetition()
 	return getRuntime():getCompetition()
 end

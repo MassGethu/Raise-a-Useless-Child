@@ -31,6 +31,7 @@ type Record = {
 	closeCode: string?,
 	closing: boolean,
 	houseUpgradeInFlight: boolean?,
+	nextEquipAt: number?,
 }
 
 -- Server-lifetime grant ledger per user. IDs stay until they expire, so a
@@ -301,7 +302,12 @@ local function incomeTick()
 				end
 			end
 			if type(state) == "table" and type(state.activityId) == "string" and state.activityId ~= "" then
-				local newCash = clamp(record.profile.cash + config.baseIncomeCash, 0, config.maxCash)
+				local tuning = dependencies.config
+				local bonus = 0
+				if not state.disruptedUntil and tuning and tuning.itemIncomeFor then
+					bonus = tuning.itemIncomeFor(record.profile.activeItemId)
+				end
+				local newCash = clamp(record.profile.cash + config.baseIncomeCash + bonus, 0, config.maxCash)
 				if newCash ~= record.profile.cash then
 					record.profile.cash = newCash
 					markDirty(record)
@@ -416,8 +422,8 @@ function Service.start()
 	end)
 	task.spawn(function()
 		while running and runGeneration == generation do
-			-- Two workers per pass; three passes cover the six-plot MVP.
-			task.wait(config.autosaveInterval / 3)
+			-- Two workers per pass; four passes cover all eight plots.
+			task.wait(config.autosaveInterval / 4)
 			if running and runGeneration == generation then
 				autosaveTick()
 			end
@@ -672,6 +678,22 @@ function Service.buyItem(session: any, itemId: string): (boolean, string)
 
 	chargeCost(record.profile, entry)
 	record.profile.ownedItems[itemId] = true
+	record.profile.activeItemId = itemId
+	markDirty(record)
+	return true, "OK"
+end
+
+function Service.equipItem(session: any, itemId: string): (boolean, string)
+	local record, code = getRecord(session, true)
+	if not record then return false, code or "NOT_READY" end
+	local entry = Catalog.lookup(catalogView, itemId)
+	if not entry or entry.kind ~= "item" or record.profile.ownedItems[itemId] ~= true then
+		return false, "UNKNOWN_ITEM"
+	end
+	if record.profile.activeItemId == itemId then return false, "ALREADY_OWNED" end
+	local now = clockNow()
+	if record.nextEquipAt and now < record.nextEquipAt then return false, "COOLDOWN" end
+	record.nextEquipAt = now + dependencies.config.equipCooldownSeconds
 	record.profile.activeItemId = itemId
 	markDirty(record)
 	return true, "OK"
