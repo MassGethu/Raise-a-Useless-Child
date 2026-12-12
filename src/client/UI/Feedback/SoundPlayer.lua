@@ -46,6 +46,12 @@ local function normaliseId(value: any): string?
 		return nil
 	end
 
+	if value == "rbxasset://sounds/volume_slider.ogg"
+		or value == "rbxasset://sounds/action_jump.mp3"
+		or value == "rbxasset://sounds/action_jump_land.mp3" then
+		return value
+	end
+
 	local digits = string.match(value, "^rbxassetid://(%d+)$")
 	if digits == nil then
 		return nil
@@ -87,15 +93,29 @@ function SoundPlayer.new(options: any?)
 		}
 	end
 
+	-- Warm one pooled instance per sound before the first purchase.
+	local preload: {Sound} = {}
+	local seen: {[string]: boolean} = {}
+	for _, id in configuredIds do
+		local path = normaliseId(id)
+		if path and not seen[path] and #preload < MAX_POOL_SIZE then
+			seen[path] = true
+			local sound = entries[#preload + 1].sound
+			sound.SoundId = path
+			table.insert(preload, sound)
+		end
+	end
+	task.spawn(function()
+		pcall(function() game:GetService("ContentProvider"):PreloadAsync(preload) end)
+	end)
+
 	local muted = false
 	local destroyed = false
 	local sequence = 0
 
 	local function stopAll()
 		for _, entry in ipairs(entries) do
-			if entry.sound.IsPlaying then
-				entry.sound:Stop()
-			end
+			entry.sound:Stop()
 			entry.startedAt = 0
 		end
 	end
@@ -133,6 +153,7 @@ function SoundPlayer.new(options: any?)
 		local sound = entry.sound
 		sound:Stop()
 		sound.SoundId = soundId
+		sound.PlaybackSpeed = (config.speeds and config.speeds[cue]) or 1
 		sound.TimePosition = 0
 		sound.Volume = 1
 		sound.SoundGroup = soundGroup
@@ -141,6 +162,12 @@ function SoundPlayer.new(options: any?)
 		entry.startedAt = sequence
 		sound:Play()
 		return true
+	end
+
+	function player.setVolume(value: number)
+		if destroyed then return end
+		volume = boundedVolume(value)
+		if not muted then soundGroup.Volume = volume end
 	end
 
 	function player.setMuted(nextMuted: boolean)

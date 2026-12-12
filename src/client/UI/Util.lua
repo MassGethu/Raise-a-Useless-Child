@@ -71,7 +71,7 @@ function Util.panel(props: Props?, children: { Instance }?): Frame
 	}) :: Frame
 	local propsTable: Props = props or {}
 	for key, value in propsTable do
-		if key ~= "Parent" and key ~= "BackgroundColor3" then
+		if key ~= "Parent" then
 			(frame :: any)[key] = value
 		end
 	end

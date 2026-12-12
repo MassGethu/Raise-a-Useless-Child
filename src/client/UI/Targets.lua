@@ -29,7 +29,8 @@ end
 
 function Targets.scan(player: Player, maxDistance: number): { Target }
 	local neighbourhood = Workspace:FindFirstChild("Neighbourhood")
-	if not neighbourhood then
+	local children = (neighbourhood or Workspace):FindFirstChild("NPCChildren")
+	if not children then
 		return {}
 	end
 	local character = player.Character
@@ -37,10 +38,10 @@ function Targets.scan(player: Player, maxDistance: number): { Target }
 	local origin = root and (root :: BasePart).Position
 	local results: { Target } = {}
 	local seen: { [number]: boolean } = {}
-	for _, descendant in neighbourhood:GetDescendants() do
+	for _, descendant in children:GetChildren() do
 		if descendant:IsA("Model") and not plotNameIsReserved(descendant.Name) then
 			local owner = descendant:GetAttribute("OwnerUserId")
-			if type(owner) == "number" and owner ~= player.UserId and not seen[owner] then
+			if type(owner) == "number" and owner ~= player.UserId and not seen[owner] and Players:GetPlayerByUserId(owner) then
 				local part = primaryPartOf(descendant)
 				if part then
 					seen[owner] = true
@@ -61,14 +62,6 @@ function Targets.scan(player: Player, maxDistance: number): { Target }
 		return a.distance < b.distance
 	end)
 	return results
-end
-
-function Targets.fixture(): { Target }
-	return {
-		{ model = nil, userId = 1001, name = "Mia", distance = 6.2, inRange = true },
-		{ model = nil, userId = 1002, name = "Leo", distance = 9.4, inRange = true },
-		{ model = nil, userId = 1003, name = "Zoe", distance = 17.8, inRange = false },
-	}
 end
 
 -- Finds the child model under a world part, for tap-to-target.

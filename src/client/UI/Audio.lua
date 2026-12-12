@@ -1,19 +1,29 @@
 --!strict
--- Presentation-only audio facade. Runtime IDs intentionally stay empty until
--- Roblox-approved provenance is supplied; missing IDs are silent by design.
+-- Installed Roblox sounds, verified via ContentProvider with Sound instances.
 local AudioRouter = require(script.Parent.Feedback.AudioRouter)
 local SoundPlayer = require(script.Parent.Feedback.SoundPlayer)
 
 local Audio = {}
 Audio.__index = Audio
 
-local APPROVED_IDS: { [string]: any } = table.freeze({
-	-- Pending approved Roblox sound IDs. Do not invent or upload IDs here.
+local chime = "rbxasset://sounds/volume_slider.ogg"
+local bounce = "rbxasset://sounds/action_jump.mp3"
+local thump = "rbxasset://sounds/action_jump_land.mp3"
+local ids = table.freeze({
+	purchase = chime, backfire = bounce, disruption = thump, blocked = thump,
+	competition_announced = bounce, competition_resolved = chime,
+	item_rejected = thump, shield_activate = bounce,
+})
+local speeds = table.freeze({
+	purchase = 1.5, backfire = 1.7, disruption = 0.72, blocked = 1.25,
+	competition_announced = 0.82, competition_resolved = 1.08,
+	item_rejected = 1.65, shield_activate = 1.22,
 })
 
 function Audio.new(): any
 	local self = setmetatable({}, Audio)
-	self.player = SoundPlayer.new({ ids = APPROVED_IDS, volume = 0.24 })
+	self.volume = 50
+	self.player = SoundPlayer.new({ ids = ids, speeds = speeds, volume = 0.24 })
 	self.router = AudioRouter.new(function(cue: string)
 		self.player.play(cue)
 	end)
@@ -31,6 +41,12 @@ end
 
 function Audio:onNotice(notice: any): boolean
 	return self.router.onNotice(notice)
+end
+
+function Audio:cycleVolume(): number
+	self.volume = self.volume % 100 + 25
+	self.player.setVolume(self.volume * 0.0048)
+	return self.volume
 end
 
 function Audio:setMuted(value: boolean)

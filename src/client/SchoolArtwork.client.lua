@@ -31,24 +31,27 @@ local function addPrint(part: Instance)
 	local indices,palette=decode(data.Preview),decode(data.PreviewPalette)
 	local colors={};for i=0,63 do local j=i*3;colors[i]=Color3.fromRGB(buffer.readu8(palette,j),buffer.readu8(palette,j+1),buffer.readu8(palette,j+2)) end
 	surface.CanvasSize=Vector2.new(w*4,h*4)
-	local open: {[string]:Frame}={}
-	for y=0,h-1 do
-		local nextRow: {[string]:Frame}={};local x=0
-		while x<w do
-			local c=buffer.readu8(indices,y*w+x);local e=x+1
-			while e<w and buffer.readu8(indices,y*w+e)==c do e+=1 end
-			local key=x..":"..e..":"..c;local cell=open[key]
-			if cell then cell.Size=UDim2.fromOffset((e-x)*4,cell.Size.Y.Offset+4)
-			else
-				cell=Instance.new("Frame");cell.BorderSizePixel=0;cell.BackgroundColor3=colors[c]
-				cell.Position=UDim2.fromOffset(x*4,y*4);cell.Size=UDim2.fromOffset((e-x)*4,4);cell.Parent=surface
+	-- 60x89 preview, sampled at half resolution. Five fixed strips of six
+	-- stops per row give a 225-frame fallback without uploaded content.
+	for y = 0, h - 1, 2 do
+		for x = 0, w - 1, 12 do
+			local points = {}
+			for i = 0, 5 do
+				local index = buffer.readu8(indices, y * w + math.min(w - 1, x + i * 2))
+				table.insert(points, ColorSequenceKeypoint.new(i / 5, colors[index]))
 			end
-			nextRow[key]=cell;x=e
+			local strip = Instance.new("Frame")
+			strip.BorderSizePixel = 0
+			strip.BackgroundColor3 = Color3.new(1, 1, 1)
+			strip.Position = UDim2.fromOffset(x * 4, y * 4)
+			strip.Size = UDim2.fromOffset(math.min(12, w - x) * 4, math.min(2, h - y) * 4)
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ColorSequence.new(points)
+			gradient.Parent = strip
+			strip.Parent = surface
 		end
-		open=nextRow
-		if y%20==19 then task.wait() end
 	end
-	surface:SetAttribute("Renderer","EmbeddedMosaic")
+	surface:SetAttribute("Renderer", "EmbeddedStrips")
 end
 local tags=game:GetService("CollectionService")
 local function attach(part: Instance)

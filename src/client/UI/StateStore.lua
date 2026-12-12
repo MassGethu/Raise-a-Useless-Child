@@ -18,6 +18,7 @@ export type State = {
 	ready: boolean,
 	plotId: number?,
 	cash: number,
+	incomeBonus: number,
 	houseLevel: number,
 	houseUpgradeCostCash: number?,
 	menace: number,
@@ -123,7 +124,7 @@ local function validSnapshot(snapshot: any): boolean
 	if type(snapshot) ~= "table" or not nonNegativeInteger(snapshot.revision) or type(snapshot.ready) ~= "boolean" then
 		return false
 	end
-	if snapshot.plotId ~= nil and (not positiveInteger(snapshot.plotId) or snapshot.plotId > 6) then
+	if snapshot.plotId ~= nil and (not positiveInteger(snapshot.plotId) or snapshot.plotId > 8) then
 		return false
 	end
 	if not finite(snapshot.cash) or snapshot.cash < 0 or not finite(snapshot.menace) or snapshot.menace < 0 then
@@ -157,6 +158,7 @@ local function normalize(snapshot: any): State
 		ready = ready,
 		plotId = ready and snapshot.plotId or nil,
 		cash = ready and snapshot.cash or 0,
+		incomeBonus = if ready and nonNegativeInteger(snapshot.incomeBonus) then snapshot.incomeBonus else 0,
 		houseLevel = if ready and snapshot.houseLevel == 2 then 2 else 1,
 		houseUpgradeCostCash = if ready then snapshot.houseUpgradeCostCash else nil,
 		menace = ready and snapshot.menace or 0,
@@ -176,6 +178,7 @@ local function copyState(state: State): State
 		ready = state.ready,
 		plotId = state.plotId,
 		cash = state.cash,
+		incomeBonus = state.incomeBonus,
 		houseLevel = state.houseLevel,
 		houseUpgradeCostCash = state.houseUpgradeCostCash,
 		menace = state.menace,

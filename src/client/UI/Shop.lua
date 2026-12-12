@@ -6,6 +6,7 @@ local Util = require(script.Parent.Util)
 local Theme = require(script.Parent.Theme)
 local Format = require(script.Parent.Format)
 
+local Config = require(script.Parent.Config)
 local Shop = {}
 Shop.__index = Shop
 
@@ -56,6 +57,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 
 	self.panel = Util.panel({
 		Name = "Panel",
+		Active = true,
 		Size = UDim2.fromOffset(960, 620),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0),
@@ -185,7 +187,7 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 	})
 	self.muteButton = Util.button({
 		Name = "MuteToggle",
-		Text = "Sound: on",
+		Text = "Mute",
 		Size = UDim2.fromOffset(132, 42),
 		Position = UDim2.new(1, -168, 1, -52),
 		TextSize = Theme.Text.small,
@@ -195,7 +197,22 @@ function Shop.new(parent: Instance, store: any, net: any, onResult: (string, str
 	self.muteButton.Activated:Connect(function()
 		if self.audio then
 			self.audio:setMuted(not self.audio:isMuted())
-			self.muteButton.Text = self.audio:isMuted() and "Sound: muted" or "Sound: on"
+			self.muteButton.Text = self.audio:isMuted() and "Unmute" or "Mute"
+		end
+	end)
+
+	self.volumeButton = Util.button({
+		Name = "Volume",
+		Text = "Vol 50%",
+		Size = UDim2.fromOffset(78, 46),
+		TextSize = 13,
+		BackgroundColor3 = Theme.Colors.raised,
+		Parent = self.panel,
+	})
+	self.volumeButton.Activated:Connect(function()
+		if self.audio then
+			self.volumeButton.Text = "Vol " .. self.audio:cycleVolume() .. "%"
+			self.audio.player.play("purchase")
 		end
 	end)
 
@@ -226,8 +243,6 @@ function Shop:setCatalog(catalog: any)
 	self:setTab(self.tab)
 	if catalog.source == "integration" then
 		self.sourceNote.Text = "Live catalog"
-	elseif catalog.source == "fixture" then
-		self.sourceNote.Text = "Fixture data. No server connected."
 	else
 		self.sourceNote.Text = "Catalog not published yet. Prices are unavailable."
 	end
@@ -236,6 +251,7 @@ end
 
 function Shop:setTab(kind: string)
 	self.tab = kind
+	self.scroll.CanvasPosition = Vector2.zero
 	for tabKind, button in self.tabButtons do
 		button.BackgroundColor3 = tabKind == kind and Theme.Colors.accent or Theme.Colors.raised
 		button.TextColor3 = tabKind == kind and Theme.Colors.bg or Theme.Colors.text
@@ -288,7 +304,7 @@ function Shop:rebuild()
 			BackgroundColor3 = Theme.Colors.raised,
 			Parent = self.scroll,
 		})
-		Util.label({
+		local title = Util.label({
 			Text = entry.label,
 			Font = Theme.Fonts.header,
 			TextSize = Theme.Text.header,
@@ -297,7 +313,7 @@ function Shop:rebuild()
 			Size = UDim2.fromOffset(260, 28),
 			Parent = card,
 		})
-		Util.label({
+		local description = Util.label({
 			Text = entry.description ~= "" and entry.description or "Effect set by the server.",
 			Font = Theme.Fonts.plain,
 			TextSize = Theme.Text.small,
@@ -309,25 +325,25 @@ function Shop:rebuild()
 			Size = UDim2.fromOffset(260, 52),
 			Parent = card,
 		})
-			local status = Util.label({
-				Text = "",
-				Font = Theme.Fonts.body,
-				TextSize = Theme.Text.small,
-				TextColor3 = Theme.Colors.dim,
-				Position = UDim2.fromOffset(14, 94),
-				Size = UDim2.fromOffset(260, 20),
-				Parent = card,
-			})
-			local firstBadge = Util.label({
-				Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
-				Font = Theme.Fonts.header,
-				TextSize = 11,
-				TextColor3 = Theme.Colors.cash,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				Position = UDim2.fromOffset(140, 10),
-				Size = UDim2.fromOffset(134, 18),
-				Parent = card,
-			})
+		local status = Util.label({
+			Text = "",
+			Font = Theme.Fonts.body,
+			TextSize = Theme.Text.small,
+			TextColor3 = Theme.Colors.dim,
+			Position = UDim2.fromOffset(14, 94),
+			Size = UDim2.fromOffset(260, 20),
+			Parent = card,
+		})
+		local firstBadge = Util.label({
+			Text = entry.id == "textbook" and "FIRST PURCHASE" or "",
+			Font = Theme.Fonts.header,
+			TextSize = 11,
+			TextColor3 = Theme.Colors.cash,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Position = UDim2.fromOffset(140, 10),
+			Size = UDim2.fromOffset(134, 18),
+			Parent = card,
+		})
 			local button = Util.button({
 			Text = "Buy",
 			Size = UDim2.fromOffset(260, 56),
@@ -337,12 +353,14 @@ function Shop:rebuild()
 			TextColor3 = Theme.Colors.bg,
 			Parent = card,
 		})
-			local record = {
-				entry = entry,
-				button = button,
-				status = status,
-				firstBadge = firstBadge,
-			}
+		local record = {
+			entry = entry,
+			button = button,
+			status = status,
+			firstBadge = firstBadge,
+			title = title,
+			description = description,
+		}
 		button.Activated:Connect(function()
 			self:buy(record)
 		end)
@@ -377,52 +395,59 @@ function Shop:refresh()
 		local button = record.button
 		local status = record.status
 		local pending = self.net:isPending(ACTION_FOR_KIND[entry.kind] or "", { itemId = id })
+			or self.net:isPending("EquipItem", { itemId = id })
 		local enabled = state.ready == true and not pending
 		local buttonText = "Buy"
 		local statusText = Format.cost(entry)
-			local statusColor = Theme.Colors.dim
-			local buttonColor = Theme.Colors.accent
-			local buttonTextColor = Theme.Colors.bg
-			local cardStroke = button.Parent and button.Parent:FindFirstChildOfClass("UIStroke")
+		local statusColor = Theme.Colors.dim
+		local buttonColor = Theme.Colors.accent
+		local buttonTextColor = Theme.Colors.bg
+		local cardStroke = button.Parent and button.Parent:FindFirstChildOfClass("UIStroke")
 
 		if not state.ready then
 			statusText = "Connecting..."
 			enabled = false
 		elseif entry.kind == "item" and self.store:owns(id) then
-			statusText = "Owned. Active item."
+			local active = state.activeItemId == id
+			statusText = if active then "Active now" else "Owned"
 			statusColor = Theme.Colors.cash
-			buttonText = "Owned"
-			enabled = false
-			buttonColor = Theme.Colors.raised
-			buttonTextColor = Theme.Colors.dim
+			buttonText = if active then "Equipped" else "Equip free"
+			enabled = enabled and not active
+			if active then
+				buttonColor = Theme.Colors.raised
+				buttonTextColor = Theme.Colors.dim
+			end
 		elseif entry.kind == "sabotage" and entry.id == "suspicious_candy" then
 			statusText = "Starter trick. Always free."
 			statusColor = Theme.Colors.warn
-				buttonText = "No purchase needed"
-				 enabled = false
-				buttonColor = Theme.Colors.raised
-				buttonTextColor = Theme.Colors.dim
-			else
+			buttonText = "No purchase needed"
+			enabled = false
+			buttonColor = Theme.Colors.raised
+			buttonTextColor = Theme.Colors.dim
+		else
 			local charges = self.store:charges(id)
 			if entry.kind == "sabotage" then
 				statusText = Format.cost(entry) .. "  ·  Charges: " .. tostring(charges)
 			end
 			local affordable, shortfall = self:isAffordable(entry, state)
-				if not affordable then
-					enabled = false
-					statusText = shortfall
-					statusColor = Theme.Colors.warn
-					buttonText = "Need more"
-					buttonColor = Theme.Colors.raised
-					buttonTextColor = Theme.Colors.dim
-				elseif entry.id == "textbook" then
-					statusText = Format.cost(entry) .. "  ·  Best first buy"
-					buttonText = "BUY FIRST ITEM"
-				end
+			if not affordable then
+				enabled = false
+				statusText = if entry.kind == "sabotage" then shortfall .. "  ·  Charges: " .. tostring(charges) else shortfall
+				statusColor = Theme.Colors.warn
+				buttonText = "Need more"
+				buttonColor = Theme.Colors.raised
+				buttonTextColor = Theme.Colors.dim
+			elseif entry.id == "textbook" then
+				statusText = Format.cost(entry) .. "  ·  Best first buy"
+				buttonText = "BUY FIRST ITEM"
+			end
 		end
 		if pending then
 			buttonText = "Sending..."
 			enabled = false
+		end
+		if entry.kind == "item" and entry.effect and entry.effect ~= "" then
+			statusText ..= "  ·  " .. entry.effect
 		end
 		button.Text = buttonText
 		button.Active = enabled
@@ -430,22 +455,27 @@ function Shop:refresh()
 		button.BackgroundColor3 = buttonColor
 		button.TextColor3 = buttonTextColor
 		button.BackgroundTransparency = enabled and 0 or 0.25
-			status.Text = statusText
-			status.TextColor3 = statusColor
-			local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
-			if record.firstBadge then
-				record.firstBadge.Visible = firstPurchase
-			end
-			if cardStroke then
-				cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
-				cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
-			end
+		status.Text = statusText
+		status.TextColor3 = statusColor
+		local firstPurchase = entry.id == "textbook" and not self.store:owns(entry.id)
+		if record.firstBadge then
+			record.firstBadge.Visible = firstPurchase
 		end
+		if cardStroke then
+			cardStroke.Color = firstPurchase and Theme.Colors.cash or Theme.Colors.stroke
+			cardStroke.Thickness = firstPurchase and 3 or Theme.Stroke
+		end
+	end
 end
 
 function Shop:buy(record: any)
 	local entry = record.entry
-	local action = ACTION_FOR_KIND[entry.kind]
+	local action: string? = ACTION_FOR_KIND[entry.kind]
+	if not record.button.Active or entry.id == Config.StarterSabotageId then return end
+	if entry.kind == "item" and self.store:owns(entry.id) then
+		if self.store:get().activeItemId == entry.id then return end
+		action = "EquipItem"
+	end
 	if not action then
 		return
 	end
@@ -454,14 +484,20 @@ function Shop:buy(record: any)
 		return
 	end
 	self.net:request(action, { itemId = entry.id }, function(ok, code)
-		self:showResult(ok, code, action)
+		self:showResult(ok, code, action, entry.label)
+		if ok and (action == "BuyItem" or action == "EquipItem") then self:close() end
 		self:refresh()
 	end)
 	self:refresh()
 end
 
-function Shop:showResult(ok: boolean, code: string?, action: string)
+function Shop:showResult(ok: boolean, code: string?, action: string, label: string?)
 	local message, tone = Format.codeMessage(ok and "OK" or code, action)
+	if ok and label then
+		if action == "BuyCharge" then message = label .. "  ·  +1 charge. Use it in Sabotage."
+		elseif action == "BuyDefence" then message = label .. " active. Check the defence timer."
+		else message = label .. " equipped. Watch your child at home!" end
+	end
 	self.footer.Text = message
 	self.footer.TextColor3 = tone == "good" and Theme.Colors.good or Theme.Colors.danger
 	if self.onResult then

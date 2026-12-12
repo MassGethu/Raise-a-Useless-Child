@@ -226,7 +226,8 @@ function Targeting:refreshChips()
 		local selected = self.selectedItemId == id
 		chip.button.BackgroundColor3 = selected and Theme.Colors.menace or Theme.Colors.raised
 		chip.button.BackgroundTransparency = available and 0 or 0.45
-		chip.name.TextColor3 = available and Theme.Colors.text or Theme.Colors.dim
+		chip.name.TextColor3 = if selected then Theme.Colors.bg elseif available then Theme.Colors.text else Theme.Colors.dim
+		if selected then chip.count.TextColor3 = Theme.Colors.bg end
 	end
 end
 
@@ -326,11 +327,19 @@ function Targeting:refreshConfirm()
 	end
 	if remaining <= 0 and self.store:isReady() then
 		if not targetName then
-			self:setStatus("Pick a neighbour. Starter trick: FREE and ready.", "info")
+			if #self.targets == 0 then
+				self:setStatus("Visit an occupied home to find a child.", "info")
+			elseif not self.targets[1].inRange then
+				self:setStatus("Get within " .. Config.AttackRange .. " studs of a child.", "warn")
+			else
+				self:setStatus("Pick a child, then choose a trick.", "info")
+			end
 		elseif not self.selectedItemId then
-			self:setStatus(targetName .. " selected. Choose a trick; paid charges: " .. tostring(paidCharges) .. ".", "info")
+			self:setStatus(targetName .. " selected. Paid charges: " .. tostring(paidCharges) .. ".", "info")
 		elseif self.selectedItemId == Config.StarterSabotageId then
 			self:setStatus(targetName .. " selected. Free starter trick ready.", "good")
+		else
+			self:setStatus("Uses 1 charge  ·  You have " .. self.store:charges(self.selectedItemId), "info")
 		end
 	end
 	if self.net:isPending("Sabotage", { itemId = self.selectedItemId, targetUserId = self.selectedUserId }) then
@@ -383,7 +392,7 @@ function Targeting:makeRow(target: any, order: number)
 end
 
 function Targeting:refreshRows()
-	local list = self.net.fixture and Targets.fixture() or Targets.scan(Players.LocalPlayer, Config.AttackRange)
+	local list = Targets.scan(Players.LocalPlayer, Config.AttackRange)
 	self.targets = list
 	local seen: { [number]: boolean } = {}
 	for index, target in list do
@@ -494,7 +503,7 @@ end
 function Targeting:send()
 	local targetUserId = self.selectedUserId
 	local itemId = self.selectedItemId
-	if not targetUserId or not itemId then
+	if not self.isOpen or not self.confirm.Active or not targetUserId or not itemId then
 		return
 	end
 	if os.clock() < self.cooldownUntil then
@@ -508,10 +517,11 @@ function Targeting:send()
 	self.net:request("Sabotage", { itemId = itemId, targetUserId = targetUserId }, function(ok, code)
 		local message, tone = Format.codeMessage(ok and "OK" or code, "Sabotage")
 		self:setStatus(message, tone)
-		if self.onResult then
+		if self.onResult and not ok then
 			self.onResult(message, tone)
 		end
 		if ok then
+			self:close()
 			self.cooldownUntil = os.clock() + Config.AttackerCooldown
 			self:refreshChips()
 			self:refreshConfirm()
@@ -577,6 +587,8 @@ function Targeting:open()
 		return
 	end
 	self.isOpen = true
+	self.selectedUserId = nil
+	self.targetScroll.CanvasPosition = Vector2.zero
 	self.root.Visible = true
 	self.panelScale.Scale = 0.96
 	Util.tween(self.panelScale, 0.16, { Scale = 1 })

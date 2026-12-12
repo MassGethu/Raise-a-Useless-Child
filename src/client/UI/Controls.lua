@@ -10,8 +10,9 @@ local Config = require(script.Parent.Config)
 local Controls = {}
 Controls.__index = Controls
 
-function Controls.new(parent: Instance, shop: any, targeting: any): any
+function Controls.new(parent: Instance, shop: any, targeting: any, house: any): any
 	local self = setmetatable({}, Controls)
+	self.house = house
 	self.shop = shop
 	self.targeting = targeting
 
@@ -62,7 +63,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 
 	if not UserInputService.TouchEnabled then
 		local hint = Util.label({
-			Text = "E  Shop    F  Sabotage    Q  Close",
+			Text = "B  Shop    F  Sabotage    Q  Close",
 			Font = Theme.Fonts.body,
 			TextSize = Theme.Text.small,
 			TextColor3 = Theme.Colors.faint,
@@ -86,6 +87,7 @@ function Controls.new(parent: Instance, shop: any, targeting: any): any
 		elseif input.KeyCode == Config.Keybinds.close then
 			shop:close()
 			targeting:close()
+			house.close()
 		end
 	end)
 	return self
@@ -111,6 +113,7 @@ function Controls:setPortrait(portrait: boolean)
 end
 
 function Controls:toggleShop()
+	self.house.close()
 	self.shop:toggle()
 	if self.shop.isOpen then
 		self.targeting:close()
@@ -118,6 +121,7 @@ function Controls:toggleShop()
 end
 
 function Controls:toggleTargeting()
+	self.house.close()
 	self.targeting:toggle()
 	if self.targeting.isOpen then
 		self.shop:close()

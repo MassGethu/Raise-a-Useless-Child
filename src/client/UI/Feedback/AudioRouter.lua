@@ -8,6 +8,8 @@ local MISSING_EVENT_COALESCE = 0.75
 local EXPECTED_ACTIONS = {
 	Sync = true,
 	BuyItem = true,
+	EquipItem = true,
+	UpgradeHouse = true,
 	BuyCharge = true,
 	BuyDefence = true,
 	Sabotage = true,
@@ -193,7 +195,9 @@ function AudioRouter.new(playCue, now)
 		elseif kind == "Defence" and outcome == "blocked" then
 			return "blocked"
 		elseif kind == "Competition" then
-			if outcome == "announced" then
+			if outcome == "prepared" then
+				return "purchase"
+			elseif outcome == "announced" then
 				return "competition_announced"
 			elseif outcome == "resolved" then
 				return "competition_resolved"
@@ -273,7 +277,7 @@ function AudioRouter.new(playCue, now)
 
 		entry.resolved = true
 		if result.ok == true then
-			if entry.action == "BuyItem" or entry.action == "BuyCharge" then
+			if entry.action == "BuyItem" or entry.action == "BuyCharge" or entry.action == "EquipItem" or entry.action == "UpgradeHouse" then
 				play("purchase")
 			elseif entry.action == "BuyDefence" then
 				if entry.itemId == "shield" then

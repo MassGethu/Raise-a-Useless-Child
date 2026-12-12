@@ -33,48 +33,6 @@ local CONTRACT_IDS = {
 	{ id = "shield", kind = "defence" },
 }
 
--- Fixture-only prices so the shop can be exercised without a server.
-local FIXTURE_PRICES = {
-	textbook = 50,
-	smartphone = 120,
-	computer = 200,
-	toy_car = 80,
-	cooking_equipment = 90,
-	microphone = 110,
-	piggy_bank = 70,
-	art_kit = 60,
-	dumbbells = 100,
-	telescope = 150,
-	gaming_console = 40,
-	drum_kit = 45,
-	fake_homework = 35,
-	toy_monkey = 30,
-	door_lock = 60,
-	guard_dog = 90,
-	shield = 120,
-}
-
-local FIXTURE_TEXT = {
-	textbook = { "Eats books. Starts a book-eating show.", 50 },
-	smartphone = { "Becomes a ridiculous influencer.", 120 },
-	computer = { "Starts gaming for money.", 200 },
-	toy_car = { "Opens a miniature taxi business.", 80 },
-	cooking_equipment = { "Runs a terrible restaurant.", 90 },
-	microphone = { "Hosts an absurd podcast.", 110 },
-	piggy_bank = { "Starts a questionable bank.", 70 },
-	art_kit = { "Paints something very strange.", 60 },
-	dumbbells = { "Becomes a fitness influencer.", 100 },
-	telescope = { "Finds an alien business.", 150 },
-	suspicious_candy = { "Free starter trick. Causes wild energy.", 0 },
-	gaming_console = { "Distracts the child with games.", 40 },
-	drum_kit = { "Noisy chaos for the whole street.", 45 },
-	fake_homework = { "Academic trouble, briefly.", 35 },
-	toy_monkey = { "Household chaos, comedic edition.", 30 },
-	door_lock = { "Blocks one sabotage attempt.", 60 },
-	guard_dog = { "A very good, very loud dog.", 90 },
-	shield = { "Clears and blocks disruption.", 120 },
-}
-
 local function build(rawList: any, source: string): any
 	local groups: any = { item = {}, sabotage = {}, defence = {} }
 	local byId: any = {}
@@ -84,6 +42,7 @@ local function build(rawList: any, source: string): any
 				local entry = {
 					id = raw.id,
 					kind = raw.kind,
+					effect = type(raw.effect) == "string" and raw.effect or "",
 					label = type(raw.label) == "string" and raw.label or Format.title(raw.id),
 					description = type(raw.description) == "string" and raw.description or "",
 					costCash = tonumber(raw.costCash),
@@ -133,22 +92,6 @@ end
 
 function Catalog.empty(source: string?): any
 	return build(nil, source or "fallback")
-end
-
-function Catalog.fixture(): any
-	local list = {}
-	for _, spec in CONTRACT_IDS do
-		local text = FIXTURE_TEXT[spec.id]
-		table.insert(list, {
-			id = spec.id,
-			kind = spec.kind,
-			label = Format.title(spec.id),
-			description = text and text[1] or "",
-			costCash = text and text[2] or FIXTURE_PRICES[spec.id],
-			costMenace = 0,
-		})
-	end
-	return build(list, "fixture")
 end
 
 -- Waits briefly for the shared module, then returns a catalog. Never yields

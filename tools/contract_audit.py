@@ -16,22 +16,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 SERVICES = {
-    "src/server/WorldService.lua": ["claim", "release", "placePlayer"],
+    "src/server/WorldService.lua": ["claim", "release", "placePlayer", "prepareHouseUpgrade", "restoreHouse"],
     "src/server/NPCService.lua": [
         "spawn", "remove", "getChild", "getState", "equip",
         "applyDisruption", "clearDisruption", "applyBenefit",
     ],
     "src/server/EconomyService.lua": [
-        "load", "close", "getPublic", "getProgress", "buyItem", "buyCharge",
+        "load", "close", "getPublic", "getProgress", "buyItem", "equipItem", "buyCharge", "commitHouseUpgrade",
         "spendDefence", "consumeCharge", "grant", "increaseBaseStat", "commitSabotage",
     ],
     "src/server/MultiplayerService.lua": [
-        "attempt", "activateDefence", "getProtection", "getCompetition",
+        "attempt", "practice", "activateDefence", "getProtection", "getCompetition",
         "onLeave", "start",
     ],
 }
 
-ACTIONS = ["Sync", "BuyItem", "BuyCharge", "BuyDefence", "Sabotage"]
+ACTIONS = ["Sync", "EquipItem", "UpgradeHouse", "BuyItem", "BuyCharge", "BuyDefence", "Sabotage"]
 
 CODES = [
     "OK", "INVALID_REQUEST", "NOT_READY", "RATE_LIMITED", "DUPLICATE",
@@ -97,6 +97,20 @@ def main():
     for ident in COMPETITIONS:
         if ident not in server_config:
             failures.append(f"Config missing competition id {ident}")
+
+    for path, pattern in [
+        ("src/server/World/Builder.lua", r"PLOT_COUNT\s*=\s*8\b"),
+        ("src/server/WorldService.lua", r"PLOT_COUNT\s*=\s*8\b"),
+        ("src/server/NPC/Config.lua", r"maxChildren\s*=\s*8\b"),
+        ("src/server/Integration/Transport.lua", r"payload\.plotId > 8\b"),
+        ("src/client/UI/StateStore.lua", r"snapshot\.plotId > 8\b"),
+    ]:
+        if not re.search(pattern, read(path)):
+            failures.append(f"{path}: expected eight-player capacity")
+    for ident in ITEM_IDS:
+        match = re.search(rf"^\s*{ident} = (\d+),", server_config, re.M)
+        if not match or not re.search(rf'entry\(\s*"{ident}"[^)]*?\+\${match[1]}/5s', catalog):
+            failures.append(f"Income mismatch for {ident}")
 
     notices = transport + read("src/server/Multiplayer/Runtime.lua")
     for kind in ["Sabotage", "Defence", "Competition"]:

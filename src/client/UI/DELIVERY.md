@@ -1,4 +1,12 @@
-# Person B client delivery
+# Eight-player client integration
+
+The current UI uses server snapshots for plots 1–8 and active item income. Shop opens with **B**, Sabotage with **F**, and **Q** dismisses the active panel. World interactions retain their own prompt keys. Buying an item equips it and closes Shop. Select **Equip free** to switch to another owned item. The local fixture fallback has been retired.
+
+Shop volume cycles through 25%, 50%, 75% and 100% of the game cue mix. Mute is independent and stops pooled playback. These controls last for the current session. All cues use bundled Roblox files in `rbxasset://sounds/` (`volume_slider.ogg`, `action_jump.mp3`, `action_jump_land.mp3`) at different speeds. The embedded school print fallback now uses 225 static frames and 225 six-stop gradients for the 60×89 preview.
+
+The original workstream report below describes an older revision. Its runtime results do not establish acceptance of the current source.
+
+## Historical Person B client delivery
 
 Baseline: `gameplay-baseline-v1`, `febc507bc137f400d1ead53356e081c9b96d94cc`. Branch: `codex/next-round-b`. The final exact tip, changed-path list and artifact SHA-256 values are recorded in the delivery bundle's `evidence/build-manifest.json` and `HANDOFF.md`.
 

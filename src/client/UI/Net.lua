@@ -1,8 +1,5 @@
 --!strict
 -- Remote adapter. The client sends intent only; the server owns every value.
--- If GameRemotes is missing the adapter switches to a local fixture server so
--- the interface can still be demonstrated and checked.
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(script.Parent.Config)
@@ -19,7 +16,6 @@ function Net.new(store: any): any
 	self.pendingKeys = {}
 	self.noticeListeners = {}
 	self.counter = 0
-	self.fixture = false
 	self.connected = false
 	self.started = false
 	self.audio = nil
@@ -72,11 +68,7 @@ function Net:request(
 	if self.audio then
 		self.audio:trackRequest(payload)
 	end
-	if self.fixture then
-		self.fixtureSim:handle(action, payloadFields, requestId)
-	else
-		self.actionRequest:FireServer(payload)
-	end
+	self.actionRequest:FireServer(payload)
 	return requestId
 end
 
@@ -137,6 +129,7 @@ function Net:watchTimeouts()
 			end
 			for _, requestId in expired do
 				self:resolve(requestId, false, nil)
+				if self.connected then self:sync() end
 			end
 		end
 	end)
@@ -148,14 +141,7 @@ function Net:start()
 	end
 	self.started = true
 	self:watchTimeouts()
-	local remotes = ReplicatedStorage:WaitForChild("GameRemotes", 15)
-	if not remotes then
-		self.fixture = true
-		local Fixtures = require(script.Parent.Fixtures)
-		self.fixtureSim = Fixtures.new(self)
-		self.fixtureSim:start()
-		return
-	end
+	local remotes = ReplicatedStorage:WaitForChild("GameRemotes")
 	local names = { "ActionRequest", "ActionResult", "StateUpdate", "Notice" }
 	local found: { [string]: Instance } = {}
 	for _, name in names do

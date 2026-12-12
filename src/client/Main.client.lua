@@ -6,7 +6,6 @@
 -- renders server snapshots. It never changes Cash, Menace, items or rewards.
 
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local player = Players.LocalPlayer
@@ -39,7 +38,7 @@ screen.DisplayOrder = 20
 screen.IgnoreGuiInset = false
 screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 pcall(function()
-	screen.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 end)
 screen.Parent = playerGui
 
@@ -59,10 +58,6 @@ local hud
 local controls
 local shop
 local targeting
-
-local function isPortrait(viewport: Vector2): boolean
-	return viewport.X < viewport.Y or viewport.X < 700
-end
 
 local function resize()
  Responsive.apply(screen, canvas, canvasScale, hud, shop, targeting, controls, notices)
@@ -95,10 +90,11 @@ targeting = Targeting.new(canvas, store, net, function(message, tone)
 end)
 hud = Hud.new(canvas, store)
 notices = Notices.new(canvas, net, player.UserId, audio)
-controls = Controls.new(canvas, shop, targeting)
 local houseUpgrade = HouseUpgrade.new(screen, store, net, function(message, tone) notices:toast(message, tone) end)
+controls = Controls.new(canvas, shop, targeting, houseUpgrade)
 resize()
 screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+notices.alertFrame:GetPropertyChangedSignal("Visible"):Connect(resize)
 shop.root:GetPropertyChangedSignal("Visible"):Connect(resize)
 targeting.root:GetPropertyChangedSignal("Visible"):Connect(resize)
 local reflowQueued = false
@@ -108,16 +104,34 @@ canvas.DescendantAdded:Connect(function()
  task.defer(function() reflowQueued = false; resize() end)
 end)
 
+-- Remember only acknowledged practice. Duplicate station visits do not stack.
+local prepared = {}
+net:onNotice(function(notice)
+	if notice.kind ~= "Competition" or type(notice.itemId) ~= "string" then return end
+	if notice.outcome == "prepared" then prepared[notice.itemId] = true end
+	if notice.outcome == "resolved" then prepared[notice.itemId] = nil end
+end)
+
 local promptConnection = ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeredPlayer)
-	if triggeredPlayer == player and prompt:IsA("ProximityPrompt") and prompt.Name == "HouseUpgradePrompt" then
-shop:close()
-targeting:close()
-houseUpgrade.openPrompt(prompt)
-return
-end
-if triggeredPlayer ~= player or not prompt:IsA("ProximityPrompt") or prompt.Name ~= "TownPrompt" then
+	if triggeredPlayer ~= player or not prompt:IsA("ProximityPrompt") then return end
+	if prompt.Name == "HouseUpgradePrompt" then
+		shop:close()
+		targeting:close()
+		houseUpgrade.openPrompt(prompt)
 		return
 	end
+	if prompt.Name == "PracticePrompt" then
+		if prepared[prompt:GetAttribute("CompetitionId")] then
+			notices:toast("Already practised. Your bonus counts in the next event.", "info")
+		end
+		houseUpgrade.close()
+		shop:close()
+		targeting:close()
+		return
+	end
+	if prompt.Name ~= "TownPrompt" then return end
+	houseUpgrade.close()
+	targeting:close()
 	local destination = prompt:GetAttribute("TownDestination")
 	if type(destination) ~= "string" then
 		return
@@ -136,40 +150,11 @@ end)
 
 task.spawn(function()
 	net:start()
-	local catalog
-	if net.fixture then
-		catalog = Catalog.fixture()
-	else
-		catalog = Catalog.load(15)
-	end
+	local catalog = Catalog.load(15)
 	shop:setCatalog(catalog)
 	targeting:setCatalog(catalog)
 	notices:setCatalog(catalog)
 end)
-
-	-- Fixture mode only: preview feedback states without a live server.
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed or not net.fixture then
-			return
-		end
-		if not net.fixtureSim then
-			return
-		elseif input.KeyCode == Enum.KeyCode.T then
-			net.fixtureSim:simulateIncoming()
-			elseif input.KeyCode == Enum.KeyCode.P then
-				net:request("BuyItem", { itemId = Config.FirstPurchaseId })
-		elseif input.KeyCode == Enum.KeyCode.D then
-			net.fixtureSim:simulateOutcome("disruption")
-		elseif input.KeyCode == Enum.KeyCode.B then
-			net.fixtureSim:simulateOutcome("minor_benefit")
-		elseif input.KeyCode == Enum.KeyCode.M then
-			net.fixtureSim:simulateOutcome("major_benefit")
-		elseif input.KeyCode == Enum.KeyCode.C then
-			net.fixtureSim:simulateCompetition("announced")
-			elseif input.KeyCode == Enum.KeyCode.R then
-				net.fixtureSim:simulateCompetition("resolved")
-			end
-		end)
 
 script.Destroying:Connect(function()
 	promptConnection:Disconnect()

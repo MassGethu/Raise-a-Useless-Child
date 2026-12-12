@@ -55,6 +55,7 @@ function Notices.new(parent: Instance, net: any, userId: number, audio: any?): a
 	local alertStroke = self.alertFrame:FindFirstChildOfClass("UIStroke")
 	if alertStroke then
 		alertStroke.Color = Theme.Colors.danger
+		self.alertStroke = alertStroke
 		alertStroke.Thickness = 3
 	end
 	self.alertText = Util.label({
@@ -72,7 +73,7 @@ function Notices.new(parent: Instance, net: any, userId: number, audio: any?): a
 		Name = "Toast",
 		Size = UDim2.fromOffset(620, 58),
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -170),
+		Position = UDim2.new(0.5, 0, 0.5, 32),
 		BackgroundColor3 = Theme.Colors.raised,
 		Visible = false,
 		Parent = parent,
@@ -162,13 +163,13 @@ function Notices:toast(message: string, tone: string?)
 	self.toastText.Text = message
 	self.toastText.TextColor3 = color
 	self.toastFrame.Visible = true
-	self.toastFrame.Position = UDim2.new(0.5, 0, 1, -150)
-	Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 1, -170) })
+	self.toastFrame.Position = UDim2.new(0.5, 0, 0.5, 20)
+	Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 0.5, 32) })
 	task.delay(Config.ToastSeconds, function()
 		if self.toastToken ~= token then
 			return
 		end
-		Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 1, -150) })
+		Util.tween(self.toastFrame, 0.2, { Position = UDim2.new(0.5, 0, 0.5, 20) })
 		task.delay(0.22, function()
 			if self.toastToken == token then
 				self.toastFrame.Visible = false
@@ -237,6 +238,7 @@ end
 
 function Notices:alert(message: string, tone: string?)
 	local color = TONE_COLORS[tone or "bad"] or Theme.Colors.danger
+	if self.alertStroke then self.alertStroke.Color = color end
 	self.alertText.Text = message
 	self.alertText.TextColor3 = color
 	self.alertFrame.Visible = true
@@ -283,8 +285,9 @@ function Notices:handleNotice(notice: any)
 	end, function(id)
 		return self:labelFor(id)
 	end)
-	if notice.kind == "Sabotage" and notice.targetUserId == self.userId and notice.attackerUserId ~= self.userId then
+	if notice.kind == "Sabotage" or notice.kind == "Defence" then
 		self:alert(text, tone)
+		return
 	end
 	self:feed(text, tone)
 end

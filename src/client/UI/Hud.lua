@@ -27,7 +27,7 @@ local function makePill(parent: Instance, x: number, color: Color3, caption: str
 	})
 	local accentCorner = Util.corner(3)
 	accentCorner.Parent = accent
-	Util.label({
+	local captionLabel = Util.label({
 		Text = caption,
 		Font = Theme.Fonts.header,
 		TextSize = Theme.Text.small,
@@ -46,7 +46,7 @@ local function makePill(parent: Instance, x: number, color: Color3, caption: str
 		Parent = frame,
 	})
 	local scale = Util.create("UIScale", { Scale = 1, Parent = value })
-	return value, scale
+	return value, scale, captionLabel
 end
 
 function Hud.new(parent: Instance, store: any): any
@@ -58,7 +58,7 @@ function Hud.new(parent: Instance, store: any): any
 		Size = UDim2.new(1, 0, 0, 0),
 		Parent = parent,
 	})
-	self.cashValue, self.cashScale = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
+	self.cashValue, self.cashScale, self.cashCaption = makePill(self.root, 24, Theme.Colors.cash, "CASH", 232)
 	self.menaceValue, self.menaceScale = makePill(self.root, 268, Theme.Colors.menace, "MENACE", 232)
 
 	local activity = Util.panel({
@@ -228,8 +228,8 @@ function Hud:setPortrait(portrait: boolean)
 
 	function Hud:showDestination(destination: string)
 		local labels = {
-			maths_exam = "SCHOOL · Maths Exam\nServer countdown and results appear here.",
-			gaming_tournament = "ARCADE · Gaming Tournament\nServer countdown and results appear here.",
+			maths_exam = "SCHOOL · Maths Exam\nPractise for points. Entry is automatic.",
+			gaming_tournament = "ARCADE · Gaming Tournament\nPractise for points. Entry is automatic.",
 		}
 		local text = labels[destination]
 		if not text then
@@ -255,6 +255,7 @@ function Hud:render(state: any)
 	local cash = state.cash or 0
 	local menace = state.menace or 0
 	self.cashValue.Text = Format.number(cash)
+	self.cashCaption.Text = if state.ready then "CASH  +" .. (5 + state.incomeBonus) .. "/5s" else "CASH"
 	self.menaceValue.Text = Format.number(menace)
 	if self.lastCash >= 0 and cash ~= self.lastCash then
 		self:pulse(self.cashScale)
@@ -272,25 +273,24 @@ function Hud:render(state: any)
 		self.activityValue.TextColor3 = Theme.Colors.text
 		self.activityValue.Text = state.activityId and Format.title(state.activityId) or "Idle"
 	end
-		self.itemValue.Text = state.activeItemId and ("Using: " .. Format.title(state.activeItemId)) or "No item yet"
-		local starterCharges = state.sabotageCharges[Config.StarterSabotageId] or 0
-		local paidCharges = 0
-		for id, count in state.sabotageCharges do
-			if id ~= Config.StarterSabotageId then
-				paidCharges += count
-			end
-		end
-		if not state.ready then
-			self.guideText.Text = "Your house is loading. Your first purchase and free trick will appear here."
-		elseif not state.ownedItems[Config.FirstPurchaseId] then
-			self.guideTitle.Text = "START HERE  ·  FIRST PURCHASE"
-			self.guideText.Text = "Find your child at HOME, then visit TOYS for the affordable Textbook. SHOP works anywhere."
-		else
-			self.guideTitle.Text = "NEXT MOVE  ·  FREE STARTER TRICK"
-			self.guideText.Text = "Tap SABOTAGE, select a neighbour, and use Suspicious Candy. Free attempts: ready. Paid charges: " .. tostring(paidCharges) .. "."
-		end
-		self.guideText.Text = self.guideText.Text .. "  Starter: " .. (starterCharges > 0 and "READY" or "FREE")
-		self:renderClock(state)
+	self.itemValue.Text = state.activeItemId and ("Using " .. Format.title(state.activeItemId)) or "No item yet"
+	local home = "HOME " .. tostring(state.plotId or "…") .. "  ·  "
+	if not state.ready then
+		self.guideText.Text = "Setting up your home and child…"
+	elseif not state.activeItemId then
+		self.guideTitle.Text = home .. "MEET YOUR CHILD"
+		self.guideText.Text = "Open Shop and buy a Textbook. Watch what your child does with it!"
+	elseif menace == 0 and not next(state.sabotageCharges) then
+		self.guideTitle.Text = home .. "FIRST PRANK"
+		self.guideText.Text = "Stand near a rival child. Open Sabotage and try free Candy to earn Menace."
+	elseif state.houseLevel == 1 and state.houseUpgradeCostCash then
+		self.guideTitle.Text = home .. "LEVEL 2"
+		self.guideText.Text = "Save " .. Format.number(state.houseUpgradeCostCash) .. " Cash. Upgrade at home or practise at school and the arcade."
+	else
+		self.guideTitle.Text = home .. "TRAIN YOUR CHILD"
+		self.guideText.Text = "Equip owned items in Shop for free. Practise at school or the arcade before a competition."
+	end
+	self:renderClock(state)
 end
 
 function Hud:renderClock(state: any)
@@ -319,11 +319,11 @@ function Hud:renderClock(state: any)
 	elseif competition.phase == "resolved" then
 		local event = Format.title(competition.typeId or competition.eventId)
 		local winner = competition.winnerUserId and Players:GetPlayerByUserId(competition.winnerUserId)
-		local name = winner and winner.DisplayName or "Someone"
+		local name = winner and winner.DisplayName
 		self.banner.Visible = true
 		self.banner.BackgroundColor3 = Theme.Colors.raised
 		self.bannerText.TextColor3 = Theme.Colors.cash
-		self.bannerText.Text = name .. " won the " .. event
+		self.bannerText.Text = if name then name .. " won the " .. event else event .. " finished"
 	else
 		self.banner.Visible = false
 	end

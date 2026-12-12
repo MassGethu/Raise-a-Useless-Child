@@ -8,7 +8,7 @@ local function create(className: string, props: any): any
 end
 function HouseUpgrade.new(screen: ScreenGui, store: any, net: any, toast: (string, string) -> ()): any
 	local self: any = {plotId = nil, pending = false}
-	local root = create("Frame", {Name="HouseUpgradeConfirmation", Parent=screen, Visible=false,
+	local root = create("Frame", {Name="HouseUpgradeConfirmation", Parent=screen, Visible=false, Active=true,
 		AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5), Size=UDim2.fromScale(.88,.85),
 		BackgroundColor3=Color3.fromRGB(31,48,57), ZIndex=50})
 	self.root = root
@@ -31,13 +31,13 @@ function HouseUpgrade.new(screen: ScreenGui, store: any, net: any, toast: (strin
 		buy.AutoButtonColor = canBuy
 		buy.BackgroundColor3 = if canBuy then Color3.fromRGB(111,177,135) else Color3.fromRGB(123,136,135)
 		buy.Text = if self.pending then "Purchasing…" elseif state.houseLevel == 2 then "Level 2 owned" elseif type(price)~="number" then "Waiting for server…" elseif state.cash < price then "Need " .. tostring(price-state.cash) .. " more Cash" else "Buy for " .. tostring(price) .. " Cash"
-		detail.Text = if state.houseLevel == 2 then "Your new home is ready. It follows your profile when you rejoin." else "Two bedrooms, living/kitchen and a study room.\n" .. (if type(price)=="number" then tostring(price) .. " Cash • You have " .. tostring(state.cash) else "Waiting for the server price") .. "\nHouse only; your child stays unchanged."
+		detail.Text = if state.houseLevel == 2 then "Your new home is ready." else "Two bedrooms, living/kitchen and a study room.\n" .. (if type(price)=="number" then tostring(price) .. " Cash • You have " .. tostring(state.cash) else "Waiting for the server price") .. "\nYour child keeps their progress."
 	end
 	function self.close() root.Visible=false end
 	function self.openPrompt(prompt: ProximityPrompt)
 		local state = store:get()
 		local plotId = prompt:GetAttribute("PlotId")
-		if not state.ready or state.plotId ~= plotId then toast("This upgrade belongs to another plot.", "warning"); return end
+		if not state.ready or state.plotId ~= plotId then toast("This upgrade belongs to another plot.", "warn"); return end
 		self.plotId = plotId
 		render()
 		root.Visible=true
@@ -51,10 +51,10 @@ function HouseUpgrade.new(screen: ScreenGui, store: any, net: any, toast: (strin
 		net:request("UpgradeHouse", {plotId=self.plotId}, function(ok: boolean, code: string?)
 			self.pending=false
 			render()
-			if ok then self.close(); toast("Level 2 purchased. Welcome to your new home!", "success")
-			elseif code=="INSUFFICIENT_FUNDS" then toast("Not enough Cash. Your house is unchanged.", "warning")
+			if ok then self.close(); toast("Level 2 purchased. Welcome to your new home!", "good")
+			elseif code=="INSUFFICIENT_FUNDS" then toast("Not enough Cash. Your house is unchanged.", "warn")
 			elseif code=="ALREADY_OWNED" then toast("You already own Level 2.", "info")
-			else toast("Upgrade not confirmed (" .. tostring(code) .. "). Syncing your house state.", "warning"); net:sync() end
+			else toast("Upgrade not confirmed (" .. tostring(code) .. "). Syncing your house state.", "warn"); net:sync() end
 		end)
 	end)
 	self.disconnect = store:subscribe(function() if root.Visible then render() end end)

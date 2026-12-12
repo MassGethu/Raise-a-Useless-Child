@@ -16,12 +16,13 @@ local CODE_MESSAGES: { [string]: string } = {
 	INVALID_TARGET = "Choose an active neighbour's child, not your own.",
 	OUT_OF_RANGE = "Get closer to that child before trying again.",
 	PROTECTED = "That child is protected. Find another opening.",
-	COOLDOWN = "That child is still recovering. Try again after the cooldown.",
+	COOLDOWN = "Still on cooldown. Wait a moment and try again.",
 	TARGET_LIMIT = "That child has had enough trouble for now. Try again later.",
 	UNAVAILABLE = "That action is unavailable right now.",
 }
 
 local SUCCESS_MESSAGES: { [string]: string } = {
+	EquipItem = "Item equipped.",
 	BuyItem = "Purchased. Your child is trying it now.",
 	BuyCharge = "Charge added to your bag.",
 	BuyDefence = "Defence is active. Your child can recover safely.",
@@ -118,6 +119,13 @@ export type Notice = {
 	eventId: string?,
 	winnerUserId: number?,
 	winnerName: string?,
+	statKey: string?,
+	newBaseValue: number?,
+	menaceReward: number?,
+	disruptionSeconds: number?,
+	cashReward: number?,
+	winningScore: number?,
+	scoreBonus: number?,
 }
 
 -- Builds notice copy. resolveName and labelFor are injected so this stays pure.
@@ -129,80 +137,55 @@ function Format.noticeText(
 ): (string, string)
 	local kind = notice.kind
 	if kind == "Sabotage" then
-		local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
+		local attacker = notice.actorName or resolveName(notice.attackerUserId)
 		local victim = resolveName(notice.targetUserId)
-			local item = labelFor(notice.itemId)
-			local iAmAttacker = notice.attackerUserId == myUserId
-			local iAmVictim = notice.targetUserId == myUserId
-			local outcome = notice.outcome
-			if outcome == "disruption" then
-				if iAmAttacker then
-					return "You disrupted " .. victim .. "'s child with the " .. item .. ". +5 Menace; the effect will wear off.", "good"
-				end
-				if iAmVictim then
-					return attacker .. " disrupted your child with the " .. item .. ". Recovery is temporary—keep playing.", "bad"
-				end
-				return attacker .. " disrupted " .. victim .. "'s child with the " .. item .. ".", "info"
-			elseif outcome == "minor_benefit" then
-				if iAmAttacker then
-					return "Backfire! Your " .. item .. " gave " .. victim .. "'s child a small bonus. No Menace awarded.", "warn"
-				end
-				if iAmVictim then
-					return attacker .. "'s " .. item .. " backfired. Your child gained a small bonus!", "good"
-				end
-				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Small bonus awarded.", "info"
-			elseif outcome == "major_benefit" then
-				if iAmAttacker then
-					return "Major backfire! Your " .. item .. " gave " .. victim .. "'s child a big bonus. No Menace awarded.", "warn"
-				end
-				if iAmVictim then
-					return attacker .. "'s " .. item .. " backfired. Your child gained a big bonus!", "good"
-				end
-				return attacker .. "'s " .. item .. " backfired on " .. victim .. "'s child. Major bonus awarded.", "info"
-			elseif outcome == "blocked" then
-				if iAmAttacker then
-					return victim .. "'s defence blocked the " .. item .. ". No effect, no reward, no charge used.", "bad"
-				end
-				if iAmVictim then
-					return attacker .. " tried the " .. item .. ". Your defence blocked it—your child is safe.", "good"
-				end
-				return attacker .. "'s " .. item .. " was blocked by " .. victim .. "'s defence.", "info"
+		local item = labelFor(notice.itemId)
+		local mine = notice.attackerUserId == myUserId
+		local target = if notice.targetUserId == myUserId then "your child" else victim .. "'s child"
+		local outcome = notice.outcome
+		if outcome == "disruption" then
+			local duration = if notice.disruptionSeconds then " for " .. notice.disruptionSeconds .. "s" else ""
+			if mine then
+				local reward = if notice.menaceReward then " +" .. notice.menaceReward .. " Menace." else ""
+				return item .. " distracted " .. target .. duration .. "." .. reward, "good"
 			end
-			return "Sabotage between " .. attacker .. " and " .. victim .. " had no recorded result.", "info"
-			elseif kind == "Defence" then
-				local attacker = type(notice.actorName) == "string" and notice.actorName ~= "" and notice.actorName or resolveName(notice.attackerUserId)
-			if notice.outcome == "blocked" then
-				if notice.targetUserId == myUserId then
-					local defence = labelFor(notice.itemId)
-					return "Your " .. defence .. " blocked " .. attacker .. "'s attack. Your child is safe.", "good"
-				end
-				if notice.attackerUserId == myUserId then
-					local prank = labelFor(notice.itemId)
-					return "Your " .. prank .. " was blocked by " .. resolveName(notice.targetUserId) .. "'s defence. No charge was used.", "bad"
-				end
-				return attacker .. "'s defence blocked an attack on " .. resolveName(notice.targetUserId) .. "'s child.", "info"
+			return attacker .. " used " .. item .. duration .. ". Your child recovers automatically. Use Shield in Shop to recover now.", "bad"
+		elseif outcome == "minor_benefit" or outcome == "major_benefit" then
+			local title = if outcome == "major_benefit" then "Major backfire!" else "Backfire!"
+			local effect = if notice.statKey and notice.newBaseValue
+				then Format.title(notice.statKey) .. " is now " .. Format.number(notice.newBaseValue)
+				else "Skill boost applied"
+			local source = if mine then "Your " else attacker .. "'s "
+			return title .. " " .. source .. item .. " helped " .. target .. ". " .. effect .. ". No Menace.", if mine then "warn" else "good"
+		elseif outcome == "blocked" then
+			if mine then return victim .. " blocked " .. item .. ". No charge spent.", "warn" end
+			return "Your defence blocked " .. attacker .. "'s " .. item .. ".", "good"
+		end
+	elseif kind == "Defence" then
+		if notice.outcome == "blocked" then
+			if notice.targetUserId == myUserId then
+				return "Your " .. labelFor(notice.itemId) .. " blocked " .. (notice.actorName or resolveName(notice.attackerUserId)) .. ".", "good"
 			end
-			return "Your defence is active.", "good"
+			return resolveName(notice.targetUserId) .. " blocked your prank. No charge spent.", "warn"
+		end
+		return "Your defence is active.", "good"
 	elseif kind == "Competition" then
-		-- eventId is an opaque unique token; the contracted itemId is the type.
 		local event = labelFor(notice.itemId or notice.eventId)
 		if notice.outcome == "announced" then
-				return event .. " starts soon. Train your child now; the winner earns the event reward.", "info"
-			elseif notice.outcome == "resolved" then
-				local winner = notice.winnerName
-				if not winner or winner == "" then
-					if notice.winnerUserId then
-						winner = resolveName(notice.winnerUserId)
-					else
-						return event .. " ended without a recorded winner. No reward was issued.", "warn"
-					end
-				end
-				if notice.winnerUserId == myUserId then
-					return "You won the " .. event .. "! Your event reward was delivered once.", "good"
-				end
-				return winner .. " won the " .. event .. ". Their event reward was delivered once.", "info"
-			end
-			return event .. " is idle. The next competition will be announced soon.", "info"
+			local prep = if notice.itemId == "maths_exam" then "Intelligence counts. Practise at school for extra points." else "Gaming counts. Practise at the arcade for extra points."
+			return event .. " · Automatic entry. " .. prep, "info"
+		elseif notice.outcome == "prepared" then
+			return "Next " .. event .. " · +" .. Format.number(notice.scoreBonus) .. " points. Practice bonuses do not stack.", "good"
+		elseif notice.outcome == "resolved" then
+			if not notice.winnerUserId then return event .. " ended without a winner.", "warn" end
+			local mine = notice.winnerUserId == myUserId
+			local winner = if mine then "You" else notice.winnerName or resolveName(notice.winnerUserId)
+			local text = winner .. " won the " .. event
+			if notice.winningScore then text ..= " with " .. Format.number(notice.winningScore) .. " points" end
+			if notice.cashReward then text ..= "  ·  +" .. Format.number(notice.cashReward) .. " Cash" end
+			if notice.menaceReward and notice.menaceReward > 0 then text ..= "  +" .. Format.number(notice.menaceReward) .. " Menace" end
+			return text, if mine then "good" else "info"
+		end
 	end
 	return "Something happened in the neighbourhood.", "info"
 end
