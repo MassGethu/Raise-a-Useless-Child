@@ -46,6 +46,8 @@ local PLOT_PALETTES = {
 	{ shirt = Color3.fromRGB(250, 200, 90), pants = Color3.fromRGB(110, 70, 50) },
 	{ shirt = Color3.fromRGB(210, 130, 240), pants = Color3.fromRGB(50, 50, 70) },
 	{ shirt = Color3.fromRGB(90, 210, 220), pants = Color3.fromRGB(60, 60, 60) },
+	{ shirt = Color3.fromRGB(249, 137, 60), pants = Color3.fromRGB(49, 61, 92) },
+	{ shirt = Color3.fromRGB(245, 134, 177), pants = Color3.fromRGB(69, 46, 88) },
 }
 
 local function paletteFor(plotId)
@@ -309,7 +311,7 @@ function NPCService.spawn(session, plot, baseStats)
 		return false
 	end
 
-	if type(plot) ~= "table" or type(plot.id)~="number" or plot.id%1~=0 or plot.id<1 or plot.id>6 then
+	if type(plot) ~= "table" or type(plot.id)~="number" or plot.id%1~=0 or plot.id<1 or plot.id>#PLOT_PALETTES then
 		warn("[NPC] spawn rejected: no plot")
 		return false
 	end

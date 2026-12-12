@@ -83,7 +83,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child eats the textbook instead of reading it.",
 		50, -- frozen
 		0,
-		"Unlocks the book-eating activity."
+		"+$1/5s · Intelligence + happiness"
 	),
 	entry(
 		"art_kit",
@@ -92,7 +92,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child paints the wall. The canvas stays clean.",
 		60,
 		0,
-		"Unlocks wall painting."
+		"+$2/5s · Chaos + happiness"
 	),
 	entry(
 		"piggy_bank",
@@ -101,7 +101,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child audits the piggy bank, one coin at a time.",
 		70,
 		0,
-		"Unlocks the piggy-bank audit."
+		"+$3/5s · Intelligence + happiness"
 	),
 	entry(
 		"toy_car",
@@ -110,7 +110,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child starts a tiny taxi service. The car fits in one hand.",
 		80,
 		0,
-		"Unlocks the tiny taxi activity."
+		"+$4/5s · Fitness + happiness"
 	),
 	entry(
 		"cooking_equipment",
@@ -119,7 +119,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child blends a mystery smoothie. The recipe stays a mystery.",
 		90,
 		0,
-		"Unlocks the smoothie activity."
+		"+$5/5s · Chaos + happiness"
 	),
 	entry(
 		"dumbbells",
@@ -128,7 +128,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child flexes for views between reps.",
 		140,
 		0,
-		"Unlocks the fitness activity."
+		"+$6/5s · Fitness + happiness"
 	),
 	entry(
 		"microphone",
@@ -137,7 +137,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child hosts a podcast for an audience of one.",
 		180,
 		0,
-		"Unlocks the podcast activity."
+		"+$7/5s · Happiness + chaos"
 	),
 	entry(
 		"smartphone",
@@ -146,7 +146,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child films a haul video with whatever is nearby.",
 		240,
 		0,
-		"Unlocks the haul video activity."
+		"+$8/5s · Happiness + chaos"
 	),
 	entry(
 		"telescope",
@@ -155,7 +155,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child points the telescope at the sky and calls the aliens.",
 		320,
 		0,
-		"Unlocks the alien call activity."
+		"+$9/5s · Intelligence + chaos"
 	),
 	entry(
 		"computer",
@@ -164,7 +164,7 @@ local ITEM_ENTRIES: { Entry } = {
 		"Your child plays video games and calls it research.",
 		450,
 		0,
-		"Unlocks the gaming activity."
+		"+$10/5s · Gaming + happiness"
 	),
 }
 

@@ -23,7 +23,7 @@ Config.STAT_KEYS = { "intelligence", "gaming", "fitness", "happiness", "chaos" }
 Config.DEFAULTS = {
 	-- Simulation
 	tickRate = 20, -- controller updates per second, one shared Heartbeat loop
-	maxChildren = 8, -- hard ceiling; the MVP needs six
+	maxChildren = 8, -- one child per plot
 
 	-- Activities
 	activityDuration = { min = 4, max = 9 },

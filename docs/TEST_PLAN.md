@@ -11,11 +11,11 @@ Run the README build, open the place in Studio, and verify the three mapped fold
 3. Force minor and major backfires through server test config. Verify visible benefits and zero attacker Menace. Replay an action, repeat attempts in quick succession and test the rolling pair cap.
 4. Run both competitions in short-interval mode. Check announcement, stat scoring, tie rules, one reward and return to normal. Disconnect an entrant during preparation.
 5. Disconnect and rejoin, including during an active effect. Verify no orphaned plot, child, effect or duplicate reward. In a separate authorized published test experience, verify retained progress, failed-load write protection and rejection of stale saves.
-6. Check a six-client run if resources permit. Use Studio mobile emulation for shop, HUD, sabotage controls, feedback and competition UI. Capture build hash, environment, expected/actual result and known limitations.
+6. Check an eight-client run if resources permit. Use Studio mobile emulation for shop, HUD, sabotage controls, feedback and competition UI. Capture build hash, environment, expected/actual result and known limitations.
 
 CLI place builds establish buildability. Record Studio runtime and persistent storage observations separately.
 
-## Runtime handoff (Studio not reachable from the integration environment)
+## Historical runtime handoff
 
 The integration environment built and audited the place but could not open
 Roblox Studio, so every runtime check above is pending. The operator runs:

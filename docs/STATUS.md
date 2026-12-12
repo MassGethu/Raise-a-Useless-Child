@@ -1,3 +1,5 @@
+See [current integration progress](EIGHT_PLAYER.md) for the eight-player build.
+
 # Setup status
 
 Updated 2026-11-29 after integration merge of all seven open PR branches.
