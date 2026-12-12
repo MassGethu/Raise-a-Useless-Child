@@ -20,7 +20,7 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  if available.X<100 or available.Y<100 then available=workspace.CurrentCamera.ViewportSize end
 	 local w,h=available.X,available.Y
 	 local portrait=w<h or w<465
-	 local shortLandscape=not portrait and h<450
+	 local shortLandscape=not portrait and h<480
 	 scale.Scale=1;canvas.Size=UDim2.fromScale(1,1)
 	 if not hud then return end
 	 local compact=w<1000

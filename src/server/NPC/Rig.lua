@@ -187,6 +187,7 @@ function Rig.build(position, palette)
 	-- The caller cannot clean up a model it never received.
 	local ok, result = xpcall(function()
 	model.Name = "UselessChild"
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 
 	local root = makePart("HumanoidRootPart", ROOT_SIZE, palette.skin, model)
 	root.Transparency = 1

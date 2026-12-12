@@ -2,7 +2,7 @@
 
 ## Setup
 
-Run the README build, open the place in Studio, and verify the three mapped folders in Explorer. Optionally check plugin sync. Start one server with two clients and confirm both connect. The empty baseline has no gameplay.
+Run the README build, open the place in Studio, and verify the three mapped folders in Explorer. Optionally check plugin sync. Start one server with two clients and confirm both connect. Use a fresh local file to avoid cached modules and built geometry.
 
 ## Integrated acceptance
 
@@ -15,16 +15,8 @@ Run the README build, open the place in Studio, and verify the three mapped fold
 
 CLI place builds establish buildability. Record Studio runtime and persistent storage observations separately.
 
-## Historical runtime handoff
+## Regression checks
 
-The integration environment built and audited the place but could not open
-Roblox Studio, so every runtime check above is pending. The operator runs:
+Run `python3 tools/contract_audit.py` with luau-compile on PATH, `python3 tools/server-tests/run.py` with the Luau CLI, and `git diff --check`. Run `tools/EightChildren.lua` from the Studio Edit command bar on a disposable build. Use a fresh build before Play so the runtime creates its own prompt connections.
 
-1. `rojo build default.project.json -o build/RaiseAUselessChild.rbxlx`
-   (Rojo 7.6.1, verified: 319,078-byte XML place).
-2. Open the place, press Test > Start with Players = 2.
-3. Run acceptance steps 1–5 above. Set `Config.test.forceOutcome` to
-   `disruption`, `minor_benefit` and `major_benefit` in turn to force each
-   sabotage outcome.
-4. Record expected and actual results with the tip hash, then check mobile
-   emulation (step 6).
+In a disposable copy only, set config.multiplayer.testOverrides.forceOutcome before service initialization to force a prank. No override belongs in the release build. For local multiplayer use Studio's Server & Clients mode or StudioTestService with separate client scripts. Run the house fixture as described in tools/RunHouseLevel2Tests.lua.

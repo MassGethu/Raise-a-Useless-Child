@@ -22,7 +22,7 @@ function Venues.training(parent: Model, gaming: boolean)
 	prompt:SetAttribute("CompetitionId",if gaming then "gaming_tournament" else "maths_exam")
 	prompt.ActionText = "Practice +3"
 	prompt.ObjectText = if gaming then "Next Gaming Tournament" else "Next Maths Exam"
-	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	prompt.KeyboardKeyCode = Enum.KeyCode.T
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = board

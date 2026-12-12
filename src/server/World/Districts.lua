@@ -21,6 +21,15 @@ local function sign(parent: Instance, x: number, z: number, yaw: number, caption
 	end
 	local board = P.part(parent,"TrailSign",v(11.8,3,.4),frame*CFrame.new(0,4.7,0),navy,Enum.Material.Wood)
 	D.sign(board,caption,cream)
+	-- The trail runs both ways. Give the reverse side a direction-neutral caption.
+	local front = board:FindFirstChildOfClass("SurfaceGui")
+	if front then
+		local reverse = front:Clone()
+		reverse.Face = Enum.NormalId.Front
+		local label = reverse:FindFirstChildOfClass("TextLabel")
+		if label then label.Text = caption:gsub("→",""):gsub("↑",""):gsub("STRAIGHT AHEAD","") end
+		reverse.Parent = board
+	end
 	P.part(parent,"Cap",v(12.3,.32,.85),frame*CFrame.new(0,6.25,0),gold,Enum.Material.Wood,nil,false)
 end
 

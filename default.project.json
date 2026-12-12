@@ -2,6 +2,15 @@
   "name": "Raise a Useless Child",
   "tree": {
     "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 64,
+        "StreamingTargetRadius": 224,
+        "StreamOutBehavior": "Opportunistic"
+      }
+    },
     "ReplicatedStorage": {"$className": "ReplicatedStorage", "Shared": {"$path": "src/shared"}},
     "ServerScriptService": {"$className": "ServerScriptService", "GameServer": {"$path": "src/server"}},
     "StarterPlayer": {
