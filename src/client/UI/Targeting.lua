@@ -587,7 +587,10 @@ function Targeting:open()
 		return
 	end
 	self.isOpen = true
+	-- Each attempt needs an explicit target and trick, even after a paid charge ran out.
 	self.selectedUserId = nil
+	self.selectedItemId = nil
+	self.itemScroll.CanvasPosition = Vector2.zero
 	self.targetScroll.CanvasPosition = Vector2.zero
 	self.root.Visible = true
 	self.panelScale.Scale = 0.96

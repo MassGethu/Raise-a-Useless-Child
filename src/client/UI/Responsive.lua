@@ -34,9 +34,9 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
 	 -- Do not classify this detail from its already-reflowed Y position.
 	 hud.itemValue.Visible=false
 	 if portrait then
-	  activity.AnchorPoint=Vector2.zero;box(activity,8,62,w-16,55);panelText(activity,w-16,55)
-	  hud.protection.AnchorPoint=Vector2.zero;box(hud.protection,8,125,w-16,48);panelText(hud.protection,w-16,48)
-  box(hud.firstMinute,8,181,w-16,82)
+	  activity.AnchorPoint=Vector2.zero;box(activity,8,62,cw,54);panelText(activity,cw,54)
+	  hud.protection.AnchorPoint=Vector2.zero;box(hud.protection,16+cw,62,cw,54);panelText(hud.protection,cw,54)
+  box(hud.firstMinute,8,124,w-16,78)
  else
   local ax=24+cw*2;local aw=math.min(260,(w-ax-16)*.55)
   activity.AnchorPoint=Vector2.zero;box(activity,ax,0,aw,54);panelText(activity,aw,54)
@@ -45,9 +45,9 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  end
  box(hud.guideTitle,12,6,hud.firstMinute.Size.X.Offset-24,18);text(hud.guideTitle,11)
  box(hud.guideText,12,26,hud.firstMinute.Size.X.Offset-24,hud.firstMinute.Size.Y.Offset-30);text(hud.guideText,14)
- hud.banner.AnchorPoint=Vector2.new(.5,0);hud.banner.Position=UDim2.new(if portrait then .5 else .75,0,0,if portrait then 272 else 62);hud.banner.Size=UDim2.fromOffset(if portrait then w-16 else math.min(340,w*.43),54)
+ hud.banner.AnchorPoint=Vector2.new(.5,0);hud.banner.Position=UDim2.new(if portrait then .5 else .75,0,0,if portrait then 210 else 62);hud.banner.Size=UDim2.fromOffset(if portrait then w-16 else math.min(340,w*.43),54)
  hud.bannerText.Size=UDim2.new(1,-20,1,0);hud.bannerText.Position=UDim2.fromOffset(10,0);text(hud.bannerText,15)
- hud.destination.AnchorPoint=Vector2.new(.5,0);hud.destination.Position=UDim2.new(.5,0,0,if portrait then 334 else 146);hud.destination.Size=UDim2.fromOffset(math.min(w-16,500),62)
+ hud.destination.AnchorPoint=Vector2.new(.5,0);hud.destination.Position=UDim2.new(.5,0,0,if portrait then 272 else 146);hud.destination.Size=UDim2.fromOffset(math.min(w-16,500),62)
  hud.destinationText.Size=UDim2.new(1,-24,1,0);text(hud.destinationText,15)
  -- Leave the bottom corners for Roblox movement and jump controls.
  controls.bar.Size=UDim2.fromOffset(0,48);controls.bar.Position=UDim2.new(.5,0,1,if portrait then -146 elseif shortLandscape then -8 else -112)
@@ -120,7 +120,7 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  for _,chip in targeting.chips do chip.name.Position=UDim2.fromOffset(5,2);chip.name.Size=UDim2.new(1,-10,0,22);text(chip.name,12);chip.count.Position=UDim2.fromOffset(5,23);chip.count.Size=UDim2.new(1,-10,0,18);text(chip.count,12) end
  for _,row in targeting.rows do row.button.Size=UDim2.new(1,-8,0,targetH<64 and 48 or 64);row.name.Position=UDim2.fromOffset(10,2);row.detail.Position=UDim2.fromOffset(10,24);row.name.Size=UDim2.new(1,-100,0,24);text(row.name,14);row.detail.Size=UDim2.new(1,-100,0,20);text(row.detail,12);row.state.Position=UDim2.new(1,-90,0,0);row.state.Size=UDim2.new(0,80,1,0);text(row.state,11) end
  -- Notices are independent overlays, not shrunken desktop ribbons.
- notices.feedFrame.Size=UDim2.fromOffset(math.min(360,w-24),0);notices.feedFrame.Position=UDim2.new(1,-12,0,if portrait then 335 else 155)
+ notices.feedFrame.Size=UDim2.fromOffset(math.min(360,w-24),0);notices.feedFrame.Position=UDim2.new(1,-12,0,if portrait then 273 else 155)
  notices.alertFrame.Size=UDim2.fromOffset(math.min(640,w-24),90);notices.alertText.Size=UDim2.new(1,-32,1,0);notices.alertText.Position=UDim2.fromOffset(16,0);text(notices.alertText,15)
  notices.toastFrame.Size=UDim2.fromOffset(math.min(620,w-24),64);notices.toastText.Size=UDim2.new(1,-24,1,0);notices.toastText.Position=UDim2.fromOffset(12,0);text(notices.toastText,14)
  hud.root.ZIndex=2;controls.bar.ZIndex=5;shop.root.ZIndex=20;targeting.root.ZIndex=20

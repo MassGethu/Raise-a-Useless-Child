@@ -6,6 +6,7 @@
 -- renders server snapshots. It never changes Cash, Menace, items or rewards.
 
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local player = Players.LocalPlayer
@@ -92,6 +93,26 @@ hud = Hud.new(canvas, store)
 notices = Notices.new(canvas, net, player.UserId, audio)
 local houseUpgrade = HouseUpgrade.new(screen, store, net, function(message, tone) notices:toast(message, tone) end)
 controls = Controls.new(canvas, shop, targeting, houseUpgrade)
+
+-- The native player list can intercept taps over a panel's upper-right corner.
+-- Restore it only if this UI hid it, including transitions between two panels.
+local hidList = false
+local listType = Enum.CoreGuiType.PlayerList
+local function updatePlayerList()
+	local modal = shop.root.Visible or targeting.root.Visible or houseUpgrade.root.Visible
+	if modal and not hidList and StarterGui:GetCoreGuiEnabled(listType) then
+		StarterGui:SetCoreGuiEnabled(listType, false)
+		hidList = true
+	elseif not modal and hidList then
+		StarterGui:SetCoreGuiEnabled(listType, true)
+		hidList = false
+	end
+end
+for _, panel in {shop.root, targeting.root, houseUpgrade.root} do
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		task.defer(updatePlayerList)
+	end)
+end
 resize()
 screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 notices.alertFrame:GetPropertyChangedSignal("Visible"):Connect(resize)
@@ -157,6 +178,7 @@ task.spawn(function()
 end)
 
 script.Destroying:Connect(function()
+	if hidList then StarterGui:SetCoreGuiEnabled(listType, true) end
 	promptConnection:Disconnect()
 	audio:destroy()
 end)
