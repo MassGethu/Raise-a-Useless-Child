@@ -178,7 +178,7 @@ function Interior.build(parent: Instance, frame: CFrame): Attachment
 			local light = Instance.new("PointLight")
 			light.Color = Color3.fromRGB(255, 236, 206)
 			light.Range = 22
-			light.Brightness = .7
+			light.Brightness = .22
 			light.Shadows = false
 			light.Parent = lamp
 		end

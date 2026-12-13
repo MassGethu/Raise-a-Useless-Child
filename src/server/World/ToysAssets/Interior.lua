@@ -122,7 +122,7 @@ function I.build(parent: Instance,frame: CFrame): Attachment
 	for _,x in {-7,7} do for _,z in {-10,3} do
 		local lamp=box(root,"CeilingLight",Vector3.new(4,.12,1.1),frame*CFrame.new(x,10.7,z),WHITE)
 		lamp.Material=Enum.Material.Neon
-		local l=Instance.new("PointLight");l.Color=Color3.fromRGB(255,237,204);l.Range=22;l.Brightness=.65;l.Shadows=false;l.Parent=lamp
+		local l=Instance.new("PointLight");l.Color=Color3.fromRGB(255,237,204);l.Range=22;l.Brightness=.31;l.Shadows=false;l.Parent=lamp
 	end end
 	return checkout
 end

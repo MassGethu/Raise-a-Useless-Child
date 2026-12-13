@@ -16,6 +16,7 @@ local CafePatio = require(script.Parent.StreetAssets.CafePatio)
 local BusStop = require(script.Parent.StreetAssets.BusStop)
 
 local Districts = require(script.Parent.Districts)
+local Boulevard = require(script.Parent.Boulevard)
 local Builder = {}
 local ROOT_NAME = "Neighbourhood"
 local WORLD_SCHEMA = 3
@@ -140,6 +141,7 @@ function Builder.build(): Instance
 	Cafe.rebuild(neighbourhood.Shop.Cafe)
 	addStreetAssets(neighbourhood)
 	Districts.build(neighbourhood)
+	Boulevard.build(neighbourhood)
 
 	P.optimizeDetails(neighbourhood)
 	neighbourhood.Parent = Workspace

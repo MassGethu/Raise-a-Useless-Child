@@ -29,9 +29,9 @@ function Polish.apply(world: Model)
  for _,x in {-186,-143,-100,-57} do P.part(detail,"RoadCentreDash",Vector3.new(8,.1,.35),CFrame.new(x,.72,-46),WHITE,Enum.Material.SmoothPlastic,nil,false) end
  for _,x in {16,49,82,115} do for z=39,45,2 do P.part(detail,"ZebraCrossing",Vector3.new(6,.1,.8),CFrame.new(x,.73,z),WHITE,Enum.Material.SmoothPlastic,nil,false) end end
 	 -- Park trees and benches are owned symmetrically by Park.lua; keep only west-lawn trees and Plot 05 roadside bench here.
-	 for _,pos in {Vector3.new(-113,0,-25),Vector3.new(-76,0,14),Vector3.new(-62,0,-21)} do
+	 for _,pos in {Vector3.new(-89,0,-23),Vector3.new(-151,0,-25),Vector3.new(-46,0,-17)} do
 	  P.tree(detail,pos,.85,Color3.fromRGB(77,154,88))
 	 end
-	 for _,xz in {{-118,22}} do bench(detail,xz[1],xz[2]) end
+	 for _,xz in {{-118,19}} do bench(detail,xz[1],xz[2]) end
 end
 return Polish
