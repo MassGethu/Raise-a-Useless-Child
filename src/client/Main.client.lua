@@ -118,6 +118,7 @@ screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 notices.alertFrame:GetPropertyChangedSignal("Visible"):Connect(resize)
 shop.root:GetPropertyChangedSignal("Visible"):Connect(resize)
 targeting.root:GetPropertyChangedSignal("Visible"):Connect(resize)
+houseUpgrade.root:GetPropertyChangedSignal("Visible"):Connect(resize)
 local reflowQueued = false
 canvas.DescendantAdded:Connect(function()
  if reflowQueued then return end

@@ -285,10 +285,10 @@ function Hud:render(state: any)
 		self.guideText.Text = "Stand near a rival child. Open Sabotage and try free Candy to earn Menace."
 	elseif state.houseLevel == 1 and state.houseUpgradeCostCash then
 		self.guideTitle.Text = home .. "LEVEL 2"
-		self.guideText.Text = "Save " .. Format.number(state.houseUpgradeCostCash) .. " Cash. Upgrade at home or practise at school and the arcade."
+		self.guideText.Text = "Save " .. Format.number(state.houseUpgradeCostCash) .. " Cash. Use the sign in your front yard to upgrade."
 	else
 		self.guideTitle.Text = home .. "TRAIN YOUR CHILD"
-		self.guideText.Text = "Equip owned items in Shop for free. Practise at school or the arcade before a competition."
+		self.guideText.Text = "Switch items free in Shop. Practise at school or the arcade for +3 points."
 	end
 	self:renderClock(state)
 end

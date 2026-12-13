@@ -125,7 +125,7 @@ function Responsive.apply(screen,canvas,scale,hud,shop,targeting,controls,notice
  notices.toastFrame.Size=UDim2.fromOffset(math.min(620,w-24),64);notices.toastText.Size=UDim2.new(1,-24,1,0);notices.toastText.Position=UDim2.fromOffset(12,0);text(notices.toastText,14)
  hud.root.ZIndex=2;controls.bar.ZIndex=5;shop.root.ZIndex=20;targeting.root.ZIndex=20
 	 notices.feedFrame.ZIndex=35;notices.alertFrame.ZIndex=36;notices.toastFrame.ZIndex=37
-	 local modal=shop.isOpen or targeting.isOpen
+	 local modal=shop.isOpen or targeting.isOpen or controls.house.root.Visible
 	 controls.bar.Visible=not modal;hud.root.Visible=not modal
 	 notices.feedFrame.Visible=not modal and not notices.alertFrame.Visible
 end
