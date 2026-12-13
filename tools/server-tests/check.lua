@@ -155,3 +155,21 @@ s[8]=a
 assert(E.load(a))
 assert(E.getProgress(a).houseLevel==2 and E.getPublic(a).sabotageCharges.fake_homework==1)
 print('PASS: transport plot 8 validation and replay, L2 volatile reload, three defences, five pranks, minor benefit, pair limit, charge reload')
+
+-- A request can outlive the selected neighbour or arrive after their plot is reused.
+now+=121
+local oldTarget=b
+oldTarget.active=false
+r:onLeave(oldTarget)
+assert(E.close(oldTarget))
+s[7]=session(7,'late-join')
+assert(E.load(s[7]))
+r:_syncReadySessions()
+local before=E.getPublic(a)
+local applied,reason=r:attempt(a,oldTarget,'fake_homework','stale-target')
+assert(not applied and reason=='INVALID_TARGET')
+local blocked,protection=r:attempt(a,s[7],'fake_homework','fresh-target')
+assert(not blocked and protection=='PROTECTED',tostring(protection))
+local after=E.getPublic(a)
+assert(before.menace==after.menace and after.sabotageCharges.fake_homework==1)
+print('PASS: departed target rejected, replacement protected, no charge or reward')

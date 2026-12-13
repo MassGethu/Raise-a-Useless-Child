@@ -6,7 +6,7 @@ Run from the repository root with Python 3.9+ and the standalone Luau CLI.
 python3 tools/server-tests/run.py
 ```
 
-Pass `--luau /path/to/luau` to use a binary outside PATH. A successful run prints three PASS lines. A failing assertion exits with a nonzero status.
+Pass `--luau /path/to/luau` to use a binary outside PATH. A successful run prints four PASS lines. A failing assertion exits with a nonzero status.
 
 The runner copies current modules into a temporary directory and adapts module paths and engine dependencies there. It forces Studio timing, steps income explicitly and runs save tasks synchronously. No test code is mapped into Rojo.
 
